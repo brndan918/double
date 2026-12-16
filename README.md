@@ -21,15 +21,15 @@ The changes below describe code present in this source snapshot. Some target all
 - **Compact block-state data and component patches (0333):** stores the fixed face-support cache in a packed value and shares empty item-component patch maps with copy-on-write behavior.
 - **Bounded entity queries and fewer repeated scans (0337–0340):** adds limited-result entity queries, avoids duplicate nearby-villager scans, and reduces selected intermediate entity and spawn-list allocations.
 - **Optional distant mob-look suppression (0339):** can stop mobs from acquiring or retaining distant look targets. It is disabled by default; it does not freeze navigation or body movement.
-- **Bounded player-spawn search work (0341):** keeps at most eight spawn candidates in flight while processing results in the original candidate order.
+- **Bounded player-spawn search work (0341):** addresses serial chunk-load round trips during respawn and some dimension arrivals. It keeps at most eight candidates in flight while consuming results in the original candidate order. The expected latency improvement has not yet been measured in a live server.
 - **Skip unnecessary random-tick work (0343):** skips the random-tick path only when every chunk section contains air and the chunk has no block entities.
 
 Most general server behavior and optimization infrastructure is inherited from Leaf and Paper. Experimental inherited features such as asynchronous mob-spawn counting and the density-function compiler remain disabled by default.
 
 ### Stability and data-pack hardening
 
-- Bounds or validates selected extreme values and work loops, including explosion radii, tree and block-column generation, trade counts, bonus-loot rounds, recursive feature placement, and nested loot evaluation.
-- Handles selected invalid or edge-case data safely, including villager restock values, empty sound-effect lists, non-finite knockback vectors, and inconsistent POI indexes.
+- Bounds or validates selected extreme values and work loops, including explosion radii, tree and block-column generation, trade counts, bonus-loot rounds, recursive feature placement, and nested loot evaluation. Binomial loot calculations also short-circuit zero- and one-probability cases; arbitrary large trial counts are not generally bounded by that fast path.
+- Handles selected invalid or edge-case data safely, including stale damage-source references, tick-counter wraparound, villager restock values, empty sound-effect lists, non-finite knockback vectors, and inconsistent POI indexes.
 - Detects cycles in structure-template-pool fallback references during registry validation.
 
 These safeguards can change the handling of malformed or extreme data packs; they are not a promise that every resource-exhaustion or recursion issue is fixed.
@@ -39,9 +39,15 @@ These safeguards can change the handling of malformed or extreme data packs; the
 - Preserves the general matcher for special shapeless recipes while retaining the vanilla fast path for ordinary ingredients (0334).
 - Passes explicit removal causes through entity-removal paths (0335).
 
-## Bug-research scope
+## Research notes and scope
 
-A separate Minecraft bug-research note was reviewed while preparing this summary. It is a candidate and investigation list, not proof that every listed report reproduces on Minecraft 26.2. Several entries concern later game versions, and many remain unimplemented or unverified. This README only describes changes present in the current patch series; it does not claim that every referenced upstream bug is fixed.
+The project research notes cover three different scopes:
+
+- A code-path analysis identified serial player-spawn searches as a possible source of respawn and dimension-arrival stalls. Patch 0341 implements a bounded, ordered candidate window; live-server timings and a before/after comparison are still pending.
+- A broader performance-engine proposal explores shared computation, shared pathfinding, CPU/GPU/SIMD work, memory layout, batching, adaptive scheduling, and I/O/network changes. These are research directions, not features of this snapshot unless listed above. In particular, Double does not claim a new GPU or shared-flow-field engine.
+- A Minecraft bug inventory contains reports, hypotheses, and suggested fixes. It is not proof that each issue reproduces on Minecraft 26.2; some entries concern later game versions, and many are unimplemented or unverified. The non-finite knockback guard is input validation, not a fix for knockback synchronization timing.
+
+This README describes changes present in the current patch series and does not claim that every research item or referenced upstream bug is fixed.
 
 ## Validation
 
@@ -78,4 +84,6 @@ Double derives from Leaf and Paper and contains components under different upstr
 
 Double 是以 Leaf／Paper 為基礎、目標為 Minecraft 26.2 的實驗性伺服器核心。這份版本包含資料結構與配置量調整、實體查詢與村民掃描最佳化、受限的玩家出生點搜尋，以及空區塊隨機刻處理；也加入部分資料包極端輸入、遞迴與無效資料的防護。
 
-研究文件列出的問題不等於都已在 26.2 重現或修復。完整測試目前為 20,861 項、0 失敗、0 錯誤、19 項略過；尚未證明整體 TPS／MSPT 提升、外掛相容性或正式世界遷移安全。來源與授權審查完成前，請勿將此開發版本當成正式發行版或散布二進位檔。
+出生點分析指出重生／跨維度時逐一等待區塊載入可能增加停頓；0341 改為最多八個候選並維持原結果順序，但尚無伺服器實測時間比較。廣泛效能研究中的共享路徑搜尋、GPU／SIMD 與自適應排程仍是研究方向，不應視為已實作功能。Bug 清單也不代表每個問題都已在 26.2 重現或修復。
+
+完整測試目前為 20,861 項、0 失敗、0 錯誤、19 項略過；尚未證明整體 TPS／MSPT 提升、外掛相容性或正式世界遷移安全。來源與授權審查完成前，請勿將此開發版本當成正式發行版或散布二進位檔。
