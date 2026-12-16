@@ -32,5 +32,16 @@ jobs:
       - name: Apply patches
         run: ./gradlew applyAllPatches --stacktrace --no-daemon
 
+      - name: Audit patch series structure
+        run: python3 scripts/audit-patch-series.py --repo . --report patch-audit.md
+
+      - name: Upload patch audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patch-audit-report
+          path: patch-audit.md
+          if-no-files-found: ignore
+
       - name: Run server tests and assemble
         run: ./gradlew :leaf-server:test :leaf-server:assemble --stacktrace --no-daemon
