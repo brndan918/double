@@ -3,14 +3,14 @@
 Double is an experimental Minecraft 26.2 dedicated-server fork based on Leaf and Paper. It is an independent development project, not an official release of Leaf, PaperMC, or Mojang.
 
 > [!WARNING]
-> Double is a development snapshot with no official download or update channel. Production compatibility and end-to-end performance have not been established. Patch provenance and license review are still in progress; this repository is not permission to redistribute binaries. Do not use it with a production server or your only copy of a world.
+> The GitHub prerelease is an experimental development snapshot, not a stable production release. Production compatibility and end-to-end performance have not been established. Patch provenance and license review are still in progress; review the applicable upstream licenses before redistributing. Do not use it with a production server or your only copy of a world.
 
 ## Project status
 
 - Minecraft: 26.2
 - Java: 25
 - Server source: Leaf/Paper patch workflow, with Double-specific patches
-- Distribution: no official release or update service
+- Distribution: GitHub prereleases for development snapshots; no stable release or update service
 
 ## What Double changes
 
