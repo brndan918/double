@@ -19,7 +19,7 @@ The changes below describe code present in this source snapshot. Some target all
 ### Performance-oriented changes
 
 - **Compact block-state data and component patches (0333):** stores the fixed face-support cache in a packed value and shares empty item-component patch maps with copy-on-write behavior.
-- **Bounded entity queries and fewer repeated scans (0337–0340):** adds limited-result entity queries, avoids duplicate nearby-villager scans, and reduces selected intermediate entity and spawn-list allocations.
+- **Bounded entity queries and fewer repeated scans (0337–0340):** applies target filters during entity lookup, avoids duplicate nearby-villager scans, reuses an immutable empty result for chunks without spawn candidates, and replaces the glider-durability stream/list with fixed-array passes.
 - **Reusable calculation buffers:** reuses per-world scratch buffers in entity-activation, despawn, and natural-spawn paths; KD-tree construction uses reusable primitive-array stacks. The associated Leaf optimization settings remain disabled by default.
 - **Goal-selector storage (0249):** checks for a duplicate goal before growing the backing array.
 - **Bukkit inventory mutations (Paper server 0084):** reuses one contents snapshot during each add/remove operation instead of repeatedly rebuilding it. Regression tests cover the updated behavior.
