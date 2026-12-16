@@ -3,6 +3,8 @@ From: brndan918 <191344310+brndan918@users.noreply.github.com>
 Date: Sat, 21 Nov 2026 15:08:45 +0800
 Subject: [PATCH] Double: avoid duplicate villager entity scans
 
+Licensed under: MIT
+
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java

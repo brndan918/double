@@ -2,6 +2,8 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: DoubleMC Project <double@localhost>
 Date: Tue, 10 Nov 2026 23:10:00 +0800
 Subject: [PATCH] Double: enable entity removal audit
+
+Licensed under: MIT
 ---
 diff --git a/src/test/java/org/bukkit/event/EntityRemoveEventTest.java b/src/test/java/org/bukkit/event/EntityRemoveEventTest.java
 index 53e761759..1c7e029af 100644

@@ -2,6 +2,8 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: DoubleMC Project <double@localhost>
 Date: Fri, 13 Nov 2026 00:30:00 +0800
 Subject: [PATCH] Double: preserve hash contract for empty block state meta
+
+Licensed under: MIT
 ---
 diff --git a/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaBlockState.java b/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaBlockState.java
 index 32a55c327..bcb7caf0e 100644

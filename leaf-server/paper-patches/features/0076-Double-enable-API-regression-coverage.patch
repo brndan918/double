@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Thu, 12 Nov 2026 22:39:02 +0800
 Subject: [PATCH] Double: enable API regression coverage
 
+Licensed under: MIT
+
 ---
 diff --git a/src/test/java/io/papermc/paper/item/MetaComparisonTest.java b/src/test/java/io/papermc/paper/item/MetaComparisonTest.java
 index 0c39216d7..46d9d12d9 100644

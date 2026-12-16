@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Mon, 16 Nov 2026 21:10:00 +0800
 Subject: [PATCH] Double: make async executor test deterministic
 
+Licensed under: MIT
+
 ---
  src/test/java/gg/pufferfish/pufferfish/AsyncExecutorTest.java | 79 ++++++++++------------
  1 file changed, 37 insertions(+), 42 deletions(-)

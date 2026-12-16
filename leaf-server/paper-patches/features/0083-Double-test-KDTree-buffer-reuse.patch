@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Wed, 18 Nov 2026 23:04:00 +0800
 Subject: [PATCH] Double: test KDTree reusable build buffers
 
+Licensed under: MIT
+
 ---
 diff --git a/src/test/java/org/dreeam/leaf/util/KDTreeBufferReuseTest.java b/src/test/java/org/dreeam/leaf/util/KDTreeBufferReuseTest.java
 new file mode 100644

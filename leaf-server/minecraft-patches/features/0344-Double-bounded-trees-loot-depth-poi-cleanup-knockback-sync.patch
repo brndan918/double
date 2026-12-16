@@ -3,6 +3,8 @@ From: brndan918 <191344310+brndan918@users.noreply.github.com>
 Date: Tue, 16 Dec 2026 16:32:08 +0800
 Subject: [PATCH] Double: bounded trees loot depth POI cleanup knockback sync
 
+Licensed under: MIT
+
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 diff --git a/net/minecraft/world/level/levelgen/feature/trunkplacers/TrunkPlacer.java b/net/minecraft/world/level/levelgen/feature/trunkplacers/TrunkPlacer.java

@@ -3,6 +3,8 @@ From: brndan918 <191344310+brndan918@users.noreply.github.com>
 Date: Sat, 21 Nov 2026 00:04:46 +0800
 Subject: [PATCH] Triple: offload mob counts and chunk generation
 
+Licensed under: MIT
+
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java

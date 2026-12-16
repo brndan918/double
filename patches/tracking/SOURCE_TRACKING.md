@@ -1,6 +1,7 @@
 # Double 26.2 — 來源、補丁與驗證追蹤
 
 **狀態日期：** 2026-11-21
+**候選版授權盤點：** 2026-12-16
 **用途：** 記錄 feature patches、已核對的上游來源、有限範圍的驗證及未解風險。這不是法律意見、完整 SBOM 或相容性認證。
 
 ## 基線與建置識別
@@ -13,12 +14,14 @@
 
 ## Patch 清冊與機械稽核
 
-| Patch series | 數量 | 稽核結果 |
+| Patch series | 數量 | 機械稽核結果 |
 | --- | ---: | --- |
-| Minecraft | 336 | 編號連續；mail/hunk 結構有效；修改／重新命名／刪除目標與套用樹相符 |
-| Paper server | 83 | 同上 |
+| Minecraft | 345 | 編號連續；mail/hunk 結構有效；修改／重新命名／刪除目標與套用樹相符 |
+| Paper server | 84 | 同上 |
 | Paper API | 23 | 同上 |
-| **總計** | **442** | 來源及授權仍須逐項人工確認 |
+| **總計** | **452** | 結構檢查通過；來源與授權未完成清權 |
+
+2026-12-16 對候選 repo 執行 `scripts/audit-patch-series.py`：三組 patch 均無編號缺漏、結構錯誤或找不到的套用目標。另以 SHA-256 與本機 Leaf 基線 `727618ad52de0c892e9fbea22e3107a4d1506d2d` 的 patch 檔比對：417 個 byte-identical、6 個不同、29 個在該 Leaf patch series 中不存在。這只建立與 Leaf patch series 的檔案關係，不足以判定差異 patch 或 Leaf patch 的原始來源授權。
 
 `scripts/audit-patch-series.py` 已對這些 series 執行結構與目標稽核。這只能證明補丁格式、順序及檔案目標檢查通過，不等於每項功能正確、來源授權無誤或 patch 重播涵蓋所有最新 source commits。
 
@@ -26,7 +29,20 @@
 
 本輪 `:leaf-server:applyAllServerPatches` 成功（42m50s；29 tasks，7 executed、22 up-to-date），並包含新增的 Paper server 測試 patch。這是目前工作樹的 patch replay 證據；不是乾淨 detached worktree 的全量重建。
 
-`scripts/patch-provenance-inventory.py` 以 patch 前 40 行做機械分類：attributed（同時標 license/upstream）162、licence-only 30、upstream-only 32、undeclared 218。這些標籤只代表 header 內找到的宣告；未宣告不證明來源不當，宣告也不證明其正確。新增的 0083 是 Double 自有 KDTree 回歸測試；0336 是 Triple 自有執行緒接線，不取自 Lophine 或其他上游；每個既有來源仍需比對原始 revision 與 license。
+`scripts/patch-provenance-inventory.py` 以每個 patch 前 40 行做機械分類；候選版 452 個 patch 的結果為：
+
+| Header 分類 | 數量 |
+| --- | ---: |
+| 同時標 license 與 upstream | 164 |
+| 只標 license | 58 |
+| 只標 upstream 或 URL | 32 |
+| header 未標 license、upstream 或 URL | 198 |
+
+其中 222 個 patch 明確標示 license：GPL-3.0-only 117、MIT 85、LGPL-3.0-only 19、MPL-2.0 1。候選 repo 的 `licenses/` 現在包含 MIT、GPL、LGPL、Apache 與 MPL-2.0 文本。這些機械分類只反映 patch header，既不是完整來源清冊，也不是授權相容性判定。
+
+候選版新增／改動的 29 個 patch 均未在 header 中明確標出 license 與 upstream；部分標示 Double 作者，仍須確認作者與專案授權意圖。更重要的是，patch 0222 與 Leaf 基線檔案完全相同，修改同一 mob-spawning 路徑並保留 Pufferfish 標記；Pufferfish patch 0081 明確標示 GPL-3.0-only。0222 是否屬於該 GPL 程式的衍生修改，尚未取得足以清權的來源比對或權利人確認。
+
+**發布狀態：未通過授權清權。** 在釐清 patch 0222、補足缺少的來源／授權依據並檢查 MPL-2.0 通知義務前，不應把候選 repo 標示為已完成授權審查或公開發布。
 
 ## 已核對的來源與採用決策
 

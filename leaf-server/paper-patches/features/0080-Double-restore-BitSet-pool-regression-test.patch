@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Sat, 14 Nov 2026 13:00:00 +0800
 Subject: [PATCH] Double: restore BitSet pool regression test to patch series
 
+Licensed under: MIT
+
 ---
 diff --git a/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterTest.java b/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterTest.java
 new file mode 100644

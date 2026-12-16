@@ -3,6 +3,8 @@ From: brndan918 <191344310+brndan918@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 19:51:09 +0800
 Subject: [PATCH] Double: window player spawn search loads
 
+Licensed under: MIT
+
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 diff --git a/net/minecraft/server/level/PlayerSpawnFinder.java b/net/minecraft/server/level/PlayerSpawnFinder.java

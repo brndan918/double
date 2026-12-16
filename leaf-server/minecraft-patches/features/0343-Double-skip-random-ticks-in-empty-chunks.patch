@@ -3,6 +3,8 @@ From: brndan918 <191344310+brndan918@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 22:28:02 +0800
 Subject: [PATCH] Double: skip random ticks in empty chunks
 
+Licensed under: MIT
+
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java

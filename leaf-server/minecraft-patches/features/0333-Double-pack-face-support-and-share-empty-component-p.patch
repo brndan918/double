@@ -3,6 +3,9 @@ From: DoubleMC Project <double@localhost>
 Date: Tue, 10 Nov 2026 22:00:46 +0800
 Subject: [PATCH] Double: pack face support and share empty component patches
 
+Licensed under: MIT
+Original project: https://github.com/Winds-Studio/FerriteCore
+
 
 diff --git a/net/minecraft/core/component/PatchedDataComponentMap.java b/net/minecraft/core/component/PatchedDataComponentMap.java
 index d685efdb9241e2d82b5a270444d140646d2f4f3b..8783e15c289bec1a92c097550672af60bf533962 100644

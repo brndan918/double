@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Thu, 12 Nov 2026 02:22:20 +0800
 Subject: [PATCH] Double: test density function equivalence
 
+Licensed under: MIT
+
 ---
 diff --git a/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionEquivalenceTest.java b/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionEquivalenceTest.java
 new file mode 100644

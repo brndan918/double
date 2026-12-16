@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Tue, 10 Nov 2026 23:10:00 +0800
 Subject: [PATCH] Double: preserve special shapeless ingredient matching
 
+Licensed under: MIT
+
 Keep the vanilla greedy matcher for ordinary ingredients, but route recipes
 with predicate or exact ingredients through Paper's general matcher.
 

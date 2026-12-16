@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Tue, 10 Nov 2026 22:39:59 +0800
 Subject: [PATCH] Double: add core optimization regression tests
 
+Licensed under: MIT
+
 
 diff --git a/src/test/java/net/minecraft/core/component/PatchedDataComponentMapTest.java b/src/test/java/net/minecraft/core/component/PatchedDataComponentMapTest.java
 new file mode 100644

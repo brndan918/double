@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Tue, 10 Nov 2026 23:11:00 +0800
 Subject: [PATCH] Double: verify codec, dynamic cache, and regression fixes
 
+Licensed under: MIT
+
 Exercise component patch codecs and dynamic-shape cache initialization. Guard
 legacy logging before Gale configuration is available, and exclude an internal
 AntiXray SDK callback from the public Bukkit API rerouting audit.

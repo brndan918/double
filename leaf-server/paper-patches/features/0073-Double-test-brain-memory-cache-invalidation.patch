@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Wed, 11 Nov 2026 23:50:00 +0800
 Subject: [PATCH] Double: test Brain memory cache invalidation
 
+Licensed under: MIT
+
 ---
 diff --git a/src/test/java/net/minecraft/world/entity/ai/BrainMemoryCacheTest.java b/src/test/java/net/minecraft/world/entity/ai/BrainMemoryCacheTest.java
 new file mode 100644

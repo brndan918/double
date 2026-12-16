@@ -3,6 +3,8 @@ From: DoubleMC Project <double@localhost>
 Date: Tue, 10 Nov 2026 23:10:00 +0800
 Subject: [PATCH] Double: Pass explicit causes for entity removals
 
+Licensed under: MIT
+
 
 diff --git a/net/minecraft/gametest/framework/GameTestHelper.java b/net/minecraft/gametest/framework/GameTestHelper.java
 index 146c404ac0471ed7df6d3740859663aa962e7a60..46a3c21a9ab3b067d7f66f4293afb93db8f2046b 100644

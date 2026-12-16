@@ -3,6 +3,9 @@ From: hayanesuru <hayanesuru@outlook.jp>
 Date: Tue, 3 Jun 2025 15:20:59 +0900
 Subject: [PATCH] optimize mob spawning
 
+Licensed under: GPL-3.0-only
+Original project: https://github.com/pufferfish-gg/Pufferfish
+
 Changes:
 - Use K-D Tree for the nearst player lookup
 - Use more efficient way for collecting spawning chunks
