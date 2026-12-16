@@ -8,6 +8,8 @@ This patch will merge into Leaves once they finish the 26.x update, and sync bac
 (merge into original patch).
 
 Last checked Lithium commit: 8b706c5c1bc27db217e548b6410ea23492fad896
+As part of: Lithium (https://github.com/CaffeineMC/lithium)
+Licensed under: LGPL-3.0-only (https://www.gnu.org/licenses/lgpl-3.0.html)
 
 Commits/changes synced from Lithium:
 https://github.com/CaffeineMC/lithium/commit/d2f48f22cb3890e81bcb49ba61dc625685b28c86

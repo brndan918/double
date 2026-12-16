@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Mechanical provenance inventory for Double's feature-patch series.
 
-For every patch this reads the header window (the lines before the first diff) and
+For every patch this reads the complete mail header (the lines before the first diff) and
 extracts what the patch itself declares:
   - author        the From: line
-  - licence       the first License:, Licensed under:, or Original license: line, verbatim
+  - licence       the first License:, Licensed under:, or Original license: declaration
   - upstream      "As part of:" and "Original project:" lines
   - urls          every http(s) URL in the header window
   - revisions     40-character hexadecimal commit IDs in the header window
 
 It then assigns a status using only those declarations:
-  attributed         licence and an upstream project are both declared
+  attributed         licence and an upstream project or non-license URL are declared
   licence-only       licence declared, no upstream project
   upstream-only      upstream project or URL declared, no licence
   undeclared         no licence, upstream, or URL in the header window
@@ -32,11 +32,18 @@ SERIES = [
     ("leaf-server paper-server", "leaf-server/paper-patches/features"),
 ]
 
-HEADER_LIMIT = 40
 URL_RE = re.compile(r"https?://[^\s)>\"']+")
+LICENSE_URL_RE = re.compile(
+    r"(?:gnu\.org/licenses|opensource\.org/licenses|apache\.org/licenses|mozilla\.org/MPL|fsf\.org)",
+    re.IGNORECASE,
+)
 HEX40_RE = re.compile(r"\b[0-9a-f]{40}\b")
 PLACEHOLDER_ID = "0" * 40
-LICENSE_RE = re.compile(r"^(?:Original license|License|Licensed under):\s*(.+?)\s*$", re.IGNORECASE)
+LICENSE_RE = re.compile(
+    r"^(?:(?:Original license|License|Licensed under):\s*(.+?)|"
+    r"(Licensed under\s+.+?))\s*$",
+    re.IGNORECASE,
+)
 FROM_RE = re.compile(r"^From:\s*(.+?)\s*$")
 UPSTREAM_RE = re.compile(r"^(?:As part of|Original project):\s*(.+?)\s*$", re.IGNORECASE)
 
@@ -49,8 +56,6 @@ def header_lines(path):
             if line.startswith("diff --git "):
                 break
             lines.append(line)
-            if len(lines) >= HEADER_LIMIT:
-                break
     return lines
 
 
@@ -59,6 +64,7 @@ def describe(path):
     author = licence = ""
     upstream = []
     urls = []
+    source_urls = []
     revisions = []
     for line in lines:
         if not author:
@@ -68,19 +74,21 @@ def describe(path):
         if not licence:
             m = LICENSE_RE.match(line)
             if m:
-                licence = m.group(1)
+                licence = m.group(1) or m.group(2)
         m = UPSTREAM_RE.match(line)
         if m:
             upstream.append(m.group(1))
         for u in URL_RE.findall(line):
             if u not in urls:
                 urls.append(u)
+            if not LICENSE_URL_RE.search(u) and u not in source_urls:
+                source_urls.append(u)
         for h in HEX40_RE.findall(line):
             if h == PLACEHOLDER_ID:
                 continue  # format-patch writes an all-zero commit ID in every From: line
             if h not in revisions:
                 revisions.append(h)
-    if licence and upstream:
+    if licence and (upstream or source_urls):
         status = "attributed"
     elif licence:
         status = "licence-only"

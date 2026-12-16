@@ -9,9 +9,9 @@ Checks, per series:
   4. Targets: modified and renamed paths exist in the applied source tree; deleted
      paths do not. Mismatches are listed for review rather than failing the audit,
      because a later patch may legitimately change a file again.
-  5. Attribution: patches whose first 24 lines carry an explicit "Licensed under:"
-     marker, and patches with any recognised origin keyword. This is an inventory,
-     not a licence verdict.
+  5. Attribution: patches whose mail header carries a recognized license declaration,
+     and patches with any recognized origin keyword. This is an inventory, not a
+     license verdict.
 
 Exit status is 1 if sequence, header, or structure checks fail; otherwise 0.
 """
@@ -27,7 +27,10 @@ SEQ_RE = re.compile(r"^(\d{4})-.+\.patch$")
 ORIGIN_RE = re.compile(
     r"\b(Pufferfish|Purpur|Leaves?|Lithium|C2ME|FerriteCore|Paper|Gale|Sakura|Luminol|Moonrise|Folia|Spigot|CraftBukkit)\b"
 )
-LICENSE_RE = re.compile(r"Licensed under:", re.IGNORECASE)
+LICENSE_RE = re.compile(
+    r"^(?:Original license|License|Licensed under)(?:\s*:|\s+)",
+    re.IGNORECASE,
+)
 
 # Each series: (name, patch dir, applied-source root that its diff paths are relative to).
 SERIES = [
@@ -120,7 +123,11 @@ def audit_patch(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         raw = f.read()
     lines = raw.split("\n")
-    header = lines[:24]
+    header = []
+    for line in lines:
+        if line.startswith("diff --git "):
+            break
+        header.append(line)
     issues = []
     if not any(l.startswith("From:") for l in lines[:10]):
         issues.append("missing From: header")
@@ -179,9 +186,9 @@ def render(reports):
         out.append("")
         out.append(f"- patches: {r['patches']}")
         out.append(f"- new-file diffs: {r['new_files']}")
-        out.append(f"- explicit `Licensed under:` in first 24 lines: {r['license_marked']}")
+        out.append(f"- recognized license declaration in patch header: {r['license_marked']}")
         out.append(f"- origin keyword only (no licence line): {r['origin_marked']}")
-        out.append(f"- no marker in first 24 lines: {r['unmarked']}")
+        out.append(f"- no marker in patch header: {r['unmarked']}")
         out.append(f"- sequence problems: {len(r['seq_problems'])}")
         out.append(f"- structural issues: {len(r['issues'])}")
         out.append(f"- deleted-file diffs: {r['deleted_files']}")

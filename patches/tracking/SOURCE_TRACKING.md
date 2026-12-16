@@ -1,6 +1,6 @@
 # Double 26.2 — 來源、補丁與驗證追蹤
 
-**狀態日期：** 2026-11-21
+**狀態日期：** 2026-12-16
 **候選版授權盤點：** 2026-12-16
 **用途：** 記錄 feature patches、已核對的上游來源、有限範圍的驗證及未解風險。這不是法律意見、完整 SBOM 或相容性認證。
 
@@ -9,7 +9,6 @@
 - Leaf baseline：`727618ad52de0c892e9fbea22e3107a4d1506d2d`
 - Paper baseline：`e4d6dfd1597968e78a3d405dce73d1d1f14a4b81`
 - Minecraft：26.2；Java：25
-- 原有已建置開發包基線：`db438efe`（OP-only `/leaf diagnostics`）。設定審核／DFC counters 已由 recovery checkpoint `f245d5ba` 保存；目前外層 Git branch 為 `triple`、HEAD `f245d5ba`，工作樹仍含尚未提交的 Double 優化與 Triple 改動。Recovery stash `savepoint before feature-based multicore work 2026-11-20` 保留；Minecraft applied-source repo 的 Triple patch commit 為 `3920fb4`。
 - feature patches 儲存於 `leaf-server/minecraft-patches/features/`、`leaf-server/paper-patches/features/` 及 `leaf-api/paper-patches/features/`。Paperweight 套用來源是生成產物，不是額外的 patch 來源。
 
 ## Patch 清冊與機械稽核
@@ -21,28 +20,35 @@
 | Paper API | 23 | 同上 |
 | **總計** | **452** | 結構檢查通過；來源與授權未完成清權 |
 
-2026-12-16 對候選 repo 執行 `scripts/audit-patch-series.py`：三組 patch 均無編號缺漏、結構錯誤或找不到的套用目標。另以 SHA-256 與本機 Leaf 基線 `727618ad52de0c892e9fbea22e3107a4d1506d2d` 的 patch 檔比對：417 個 byte-identical、6 個不同、29 個在該 Leaf patch series 中不存在。這只建立與 Leaf patch series 的檔案關係，不足以判定差異 patch 或 Leaf patch 的原始來源授權。
+2026-12-16 對候選 repo 執行 `scripts/audit-patch-series.py`：三組 patch 均無編號缺漏、結構錯誤或找不到的套用目標。另以 SHA-256 與 Leaf 基線 `727618ad52de0c892e9fbea22e3107a4d1506d2d` 的 452 個 patch 檔比對：415 個 byte-identical、8 個不同、29 個在 Leaf patch series 中不存在。
+
+逐項分類如下：
+- **415 個完全相同**：沿用 Leaf patch series；Leaf 的授權說明是 patch 預設 MIT，除非 patch header 另有標示。另對已識別的第三方來源及 license 例外列於下表。
+- **8 個不同**：`0166`、`0222`、`0300`、`0327`、Paper/API `0002-Rebrand`、Paper `0008-Leaf-JUnit-test-suite`、Paper `0065-Optimize-block-entities-count`。其中 `0166`／`0327` 標 MIT，`0222` 標 Pufferfish GPL-3.0-only，`0300` 標 Lithium LGPL-3.0-only，兩個 rebrand patch 標 Gale GPL-3.0-only；`0008`／`0065` 沿用 Leaf patch，未在 header 另標 license。
+- **29 個 Leaf series 沒有的 patch**：Minecraft `0333`–`0345` 共 13 個，以及 Paper server `0069`–`0084` 共 16 個；全部 header 都有 MIT 聲明。`0333` 另列 FerriteCore MIT 來源。
+
+以上是對全數 452 個 patch 的檔案身分、header 授權聲明及差異範圍分類，不代表對 452 個 patch 的每個程式碼 hunk 都完成上游來源鑑定。已知的第三方來源疑點與證據邊界在下方逐項列出。
+
+## 非活動 patch archive
+
+`leaf-archived-patches/` 另有 224 個 tracked files：199 個舊 patch、25 個非 patch 檔；其中 192 個檔在 `removed/`，32 個在 `work/`。搜尋 build 設定、README 與文件未找到對該目錄的引用，故不屬於目前 452 個活動 patch series。Archive patch 的 header inventory 有 92 個未列 license、99 個未列來源、103 個至少缺其中一項。這些舊版本／未套用資料仍會隨 Git 發布；發布前應將 archive 從公開 snapshot 排除，或另做完整來源與授權審查，不能把活動 patch series 的結果套用到它們。
 
 `scripts/audit-patch-series.py` 已對這些 series 執行結構與目標稽核。這只能證明補丁格式、順序及檔案目標檢查通過，不等於每項功能正確、來源授權無誤或 patch 重播涵蓋所有最新 source commits。
 
-乾淨 detached worktree `C:\double\reconstruction-db438efe` 在 `db438efe` 執行 `applyAllPatches` 成功（6 tasks executed，38m46s）。這證明該提交的補丁鏈可重放；該 worktree 未再執行編譯、完整測試或封裝。
-
-本輪 `:leaf-server:applyAllServerPatches` 成功（42m50s；29 tasks，7 executed、22 up-to-date），並包含新增的 Paper server 測試 patch。這是目前工作樹的 patch replay 證據；不是乾淨 detached worktree 的全量重建。
-
-`scripts/patch-provenance-inventory.py` 以每個 patch 前 40 行做機械分類；候選版 452 個 patch 的結果為：
+`scripts/patch-provenance-inventory.py` 以第一個 `diff --git` 之前的完整 mail header 做機械分類；候選版 452 個 patch 的結果為：
 
 | Header 分類 | 數量 |
 | --- | ---: |
-| 同時標 license 與 upstream | 164 |
-| 只標 license | 58 |
-| 只標 upstream 或 URL | 32 |
-| header 未標 license、upstream 或 URL | 198 |
+| 同時標 license 與 upstream／非 license URL | 187 |
+| 只標 license | 38 |
+| 只標 upstream 或 URL | 30 |
+| header 未標 license、upstream 或 URL | 197 |
 
-其中 222 個 patch 明確標示 license：GPL-3.0-only 117、MIT 85、LGPL-3.0-only 19、MPL-2.0 1。候選 repo 的 `licenses/` 現在包含 MIT、GPL、LGPL、Apache 與 MPL-2.0 文本。這些機械分類只反映 patch header，既不是完整來源清冊，也不是授權相容性判定。
+其中 225 個 patch 有可辨識的 license 聲明：GPL-3.0-only 117、MIT 86、LGPL-3.0-only 20、MPL-2.0 1、Apache-2.0 1。新增的 Lithium LGPL 聲明來自 patch 0300；parser 也辨識出 patch 0146 中的完整 Apache-2.0 聲明。候選 repo 的 `licenses/` 包含 MIT、GPL、LGPL、Apache 與 MPL-2.0 文本。這些機械分類只反映 patch header，既不是完整來源清冊，也不是授權相容性判定。
 
-候選版新增／改動的 29 個 patch 均未在 header 中明確標出 license 與 upstream；部分標示 Double 作者，仍須確認作者與專案授權意圖。更重要的是，patch 0222 與 Leaf 基線檔案完全相同，修改同一 mob-spawning 路徑並保留 Pufferfish 標記；Pufferfish patch 0081 明確標示 GPL-3.0-only。0222 是否屬於該 GPL 程式的衍生修改，尚未取得足以清權的來源比對或權利人確認。
+與 pinned Leaf patch series 比較，415 個 patch 檔 byte-identical、8 個不同、29 個在該 series 中不存在；「不存在」不代表 Double 原創，差異也不代表有授權問題。0222 是不同檔之一，經比較其 patch body 與 Leaf 基線相同，差異只在後加的 GPL-3.0-only／Pufferfish 來源 metadata；Pufferfish 官方 `PATCH-LICENSE` 為 GPL-3.0。這項比對仍不能單獨判定衍生關係或授權相容性，尚未取得足以清權的來源確認或權利人確認。
 
-**發布狀態：未通過授權清權。** 在釐清 patch 0222、補足缺少的來源／授權依據並檢查 MPL-2.0 通知義務前，不應把候選 repo 標示為已完成授權審查或公開發布。
+**發布狀態：尚未完成逐項授權清權，不能宣稱已全數核准。** SparklyPaper README 明確建議建立自己的 Paper fork 並 cherry-pick patches，相關 patch 也有 GPL 標記，故不再單獨列為阻擋；發布時仍須保留 GPL／原作者 notices。RailOptimization 的 GPL-3.0-only 發行線與舊 FxMorin 程式碼相似，但 README 的「未經許可不得合併」文字仍造成授權鏈疑義。AntiXray SDK README 列出 Leaf 整合並提供範例，顯示整合意圖，但 SDK 沒有明確 license 文件／POM 欄位。根目錄 `LICENSE.md` 是多授權摘要，不是明確涵蓋整個 source tree 的單一授權文本；發布前需清楚說明 source、patch、生成伺服器各自適用的條款。Pufferfish、Lithium、MPL-2.0／Apache-2.0 等已標示來源仍需保留各自 notices，並逐段確認實際採用內容。這些是授權證據或條款範圍未完全確認，不是已證明侵權。
 
 ## 已核對的來源與採用決策
 
@@ -50,11 +56,31 @@
 | --- | --- | --- |
 | FerriteCore 26.1，MIT，`0cef1f2add1f1329aa6e690e8e292acd625c5c6d` | Empty component patch sharing 與 block-state face-support cache 設計 | Double 在 patch 0333 以 copy-on-write 共用空 map，並以 18-bit packed `long` 儲存固定 cache。FastMap 不疊加於 Paper/Moonrise 共用表；全域 shape intern map 未採用。結構大小有 JOL 證據，查詢速度／伺服器收益未證明。 |
 | Lithium，LGPL-3.0，pinned `c42972b6e9d21c8ff45559df6b271802050a22e2` | 對 14 個有 `SYNC SOURCE` metadata 的 Leaf feature patch 做比較；13 組無 drift，0241 的 `EntityEquipmentMixin.clear()` hook 時點不同 | Leaf 保留清除前 invalidation，因為 `clear()` 會先把 slots 清空。`EntityEquipmentTrackingTest` 覆蓋 unsubscribe/resubscribe。Leaf 0328/0052 的嵌入來源 revision `01597fb879b7a6d17c2420ec4e25a98df3bc8e7b` 和 pin 的五個 tracked source files byte-identical；不是全 Lithium 子系統稽核。 |
-| C2ME，repo MIT，但 `c2me-opts-accel-opencl` 為 All Rights Reserved | Leaf 0166、0171、0327 引用較舊 revision `8138acfb32daf5d1b264780b6436eb8ff958c1b9` | 0166 是有容量上限的 thread-local BitSet pool，正常路徑會釋放。0327 DFC 修正了已找到的五項語意差異並保持 off by default。pinned C2ME 的 AquiferSampler 排序／插值差異未移植；完整 worldgen 等價仍未驗證。沒有採用 OpenCL 或第二套 chunk scheduler。 |
-| Pufferfish／Leaf 非同步 mob-spawn 計數 | Pufferfish patch 0081 明列 GPL-3.0-only。Leaf patch 0222 修改 `ServerChunkCache` 的同一 mob-spawn 路徑，並在 patch 中保留 Pufferfish 區段註記；0222 與 pinned Leaf baseline 的檔案 byte-identical（SHA-256 `F79C9A7AC0480BC6250E1535F3F99CF95ADF208AA1CB68E75D6D293A4D5B9E3D`），有作者 mail header，但沒有來源 URL 或 license 宣告。這顯示它可能修改 GPL-3.0-only 程式，不應僅依專案「未標示 patch 預設 MIT」政策判定授權。 | Double 將 Leaf async mob-spawning 預設改為 off；既有明確 `true` 設定仍保留。沒有完成 gameplay、plugin 或並發壓力驗收。0222 的上游衍生內容與授權需由逐段來源比對及合格審查確認；在釐清前不能視為已通過來源／授權 gate。 |
+| C2ME，repo MIT，但 `c2me-opts-accel-opencl` 為 All Rights Reserved | Leaf 0166、0171、0327 引用較舊 revision `8138acfb32daf5d1b264780b6436eb8ff958c1b9`；該 pinned revision 的 [LICENSE.md](https://github.com/RelativityMC/C2ME-fabric/blob/8138acfb32daf5d1b264780b6436eb8ff958c1b9/LICENSE.md) 明確將 OpenCL 子目錄排除於 MIT。C2ME pinned FlowSched submodule 是 `fae2126839607b68d4059e3933a492886fe8b8f5`，其 [LICENSE](https://github.com/RelativityMC/FlowSched/blob/fae2126839607b68d4059e3933a492886fe8b8f5/LICENSE) 為 MIT；0327 header 列出 `Assertions.java`，但 patch diff／applied source 未找到該檔或類別引用。 | 0166 是有容量上限的 thread-local BitSet pool，正常路徑會釋放。0327 DFC 修正了已找到的五項語意差異並保持 off by default。pinned C2ME 的 AquiferSampler 排序／插值差異未移植；完整 worldgen 等價仍未驗證。沒有採用 OpenCL 或第二套 chunk scheduler，也未找到實際複製 FlowSched 程式碼。 |
+| Pufferfish／Leaf 非同步 mob-spawn 計數 | Pufferfish patch 0081 明列 GPL-3.0-only。Leaf patch 0222 修改 `ServerChunkCache` 的同一 mob-spawn 路徑並保留 Pufferfish 區段註記。候選版檔案 SHA-256 為 `7C6B0CAB4B0ED0886360142D0077BD505E278832090CF69A8E2F4A6F95BB0DF8`；與 pinned Leaf patch 的唯一差異是新加的 `Licensed under: GPL-3.0-only` 及 Pufferfish project URL header（Leaf 原檔 SHA-256 `F79C9A7AC0480BC6250E1535F3F99CF95ADF208AA1CB68E75D6D293A4D5B9E3D`）。這些新標頭是來源聲明，不等同於獨立證明衍生關係或授權相容。 | Double 將 Leaf async mob-spawning 預設改為 off；既有明確 `true` 設定仍保留。沒有完成 gameplay、plugin 或並發壓力驗收。0222 的上游衍生內容與授權需由逐段來源比對及合格審查確認；在釐清前不能視為已通過來源／授權 gate。 |
 | Double patch 0333 | Empty component map sharing、packed face-support bitset | 測試覆蓋 copy-on-write、prototype、reset、cache 與所有 block-state face-support 結果；模型測到反覆 canonicalize 空 map 有約 120 B/op churn，改為只在 bulk/reset 邊界 canonicalize。這不是 live server allocation 或 TPS/MSPT 測量。 |
 
-以上是有界的 source review，不是 442 個 patch 的逐項 feature dispositions。其餘 Leaf patches、來源 revision、衍生／授權與測試對應仍需審核。
+已對 452 個 patch 完成 patch-series 結構、header 聲明及與 pinned Leaf patch 檔的逐檔比對；沒有把 byte-identical 或 header 有 license 字樣誤當成完整的 hunk 級來源清權。需取得明確授權／確認的項目仍列在發布狀態及上表，尤其 RailOptimization 與 AntiXray SDK。
+
+**Git history publish note:** 目前尚未公開的 6 個 commits 仍包含舊版追蹤文件中的本機開發環境細節。只修改目前檔案不會清除舊 commit；公開前應建立乾淨的初始／squash history，不要原樣推送目前歷史。
+
+## 進一步來源核查（2026-12-16）
+
+以下是依 patch mail header、差異內容及可查到的上游專案頁面補做的風險盤點。這些證據用於定位待辦，不構成法律結論或完整清權：
+
+| Patch／來源 | 核查結果 | 尚缺證據／處置 |
+| --- | --- | --- |
+| Minecraft `0300-fixup-Leaves-Lithium-Sleeping-Block-Entity.patch` | Header 列出 Lithium commit `8b706c5c...` 及 13 個同步 commit；改動落在由 `0299` 帶入的 Lithium Sleeping Block Entity 功能。該 pinned commit 的 [LICENSE.md](https://github.com/CaffeineMC/lithium/blob/8b706c5c1bc27db217e548b6410ea23492fad896/LICENSE.md) 是 LGPL-3.0；現已在 patch header 明列 Lithium 與 LGPL-3.0。 | 仍需保留 notices，並確認它與 `0299` 所標 Leaves GPL-3.0-only 的混合來源及再散布義務。 |
+| Minecraft `0299-Leaves-Lithium-Sleeping-Block-Entity.patch`、`0307-Replace-Lithium-tracker-list-with-array.patch` | `0299` 明列 Leaves GPL-3.0-only，同時列出多個 Lithium 檔案來源及「Powered by Lithium」。`0307` 在 pinned Leaf patch series 中原樣存在，改的是 tracker reference 的容器型別／使用方式，未發現複製 Lithium tracker 實作本身。Pinned [Leaf LICENSE.md](https://github.com/hayanesuru/Leaf/blob/727618ad52de0c892e9fbea22e3107a4d1506d2d/LICENSE.md) 說明 patch 預設 MIT，除非 header 另有聲明。 | 仍須審核 `0299` 帶入的 Lithium 實作及 LGPL notices；不能只依 Leaf 的 patch 預設規則覆蓋該明確標出的來源。 |
+| SparklyPaper patches：Minecraft `0110`、`0111`、`0112`、`0174`、`0176`、`0177`、`0188`、`0189`；Paper server `0033`、`0046`、`0047` | 11 個候選 patch 全部存在於 pinned Leaf baseline，且 byte-identical。`0110` 與上游 [patch 0002](https://github.com/SparklyPower/SparklyPaper/blob/3a748f16e163feb4bc99ef8f717c943aceab284a/sparklypaper-server/minecraft-patches/features/0002-Skip-distanceToSqr-call-in-ServerEntity-sendChanges-.patch) 新增邏輯相同；`0189` 對應上游 per-world MSPT patch 0005；`0174`／`0046` 對應 block-entity patch 0004，且候選 header 明列 GPL-3.0-only；`0188`／`0047` 以 SparklyPaper PWT 為來源。其餘 patch 也對應 SparklyPaper README 列出的 MapItem、canSee、dirty stats/map 與平行 world ticking 功能。雖然 pinned repo 根目錄沒有獨立 LICENSE，[README](https://github.com/SparklyPower/SparklyPaper/blob/3a748f16e163feb4bc99ef8f717c943aceab284a/README.md) 明確建議建立自己的 Paper fork 並 cherry-pick 所需 patches。 | 這是公開的 reuse/cherry-pick 意圖證據；在 GPL-3.0-only 的 Paper/Leaf 衍生專案中使用時應保留 GPL 及 patch 作者 notices。此來源不再列為單獨授權阻擋，但不要把它標成 MIT-only。 |
+| API／Minecraft `0017`、`0196` AntiXray SDK integration | 兩個 patch 均存在於 pinned Leaf baseline，且與候選版 byte-identical。`0017` 的 `AntiXrayAdapter`／`AntiXraySDK` 與上游類別方法與結構相同（加上 `@Nullable`／格式調整）；`0196` 的兩個 hook 對應 [SDK README integration examples](https://github.com/Imanity-Software/raytrace-antixray-spigot-sdk/blob/f51e089b451125f5d2df72fb9005ab6307de1eea/README.md)。SDK README 也把 Leaf 列為已整合 fork，顯示上游知道此整合；但 SDK pinned root 沒有 license 文件，1.0.3 [POM](https://maven.imanity.dev/imanity-libraries/dev/imanity/antixray/antixray-sdk/1.0.3/antixray-sdk-1.0.3.pom) 也沒有 license metadata。 | README 的整合說明與 Leaf 列名是強烈的 intended-use／awareness 證據，但不是明確 license grant；若要聲稱授權鏈完整，仍應向 SDK 權利人確認授權條款。這不是已證明的禁止使用。 |
+| Minecraft `0113-Polpot-Make-egg-and-snowball-can-knockback-player.patch` | `HaHaWTH/Polpot` URL 目前回應 404；相同檔案可在 pinned [Leaf patch series](https://github.com/hayanesuru/Leaf/blob/727618ad52de0c892e9fbea22e3107a4d1506d2d/leaf-server/minecraft-patches/features/0113-Polpot-Make-egg-and-snowball-can-knockback-player.patch) 找到，該 revision 的 [LICENSE.md](https://github.com/hayanesuru/Leaf/blob/727618ad52de0c892e9fbea22e3107a4d1506d2d/LICENSE.md) 將未另標的 patches 設為 MIT；候選 patch 與 pinned Leaf patch byte-identical。 | 這支持候選 Leaf patch 按 Leaf 政策採 MIT；但已無法從原 Polpot repo 驗證更早來源。線上未找到能證明 Leaf patch 內包含 Polpot 原始程式碼的資料，因此將其列為來源缺口而非已證實的未授權複製。 |
+| Minecraft `0219-Rail-Optimization-optimized-PoweredRailBlock-logic.patch` 及 `OptimizedPoweredRails.java` | 此 patch 與 pinned Leaf baseline byte-identical，並非 Double 新增；patch header 指向舊 [FxMorin/RailOptimization](https://github.com/FxMorin/RailOptimization)。舊版 [README](https://github.com/FxMorin/RailOptimization/blob/52ca530bfbf7d0d06f421006b161e47f17007a4b/README.md) 有「未經許可不得合併」文字。對照發現 [EasterGhost 初始版 RailLogic.java](https://github.com/EasterGhost/RailOptimization/blob/eeddd14f524de1199f8507e28ea270284645b8a5/src/main/java/RailOptimization/RailLogic.java) 與 FxMorin `RailLogic.java` 的演算法／方法結構幾乎相同；該 revision 同時已有 GPLv3 `LICENSE`。目前 [Modrinth listing](https://api.modrinth.com/v2/project/QSvN5pBU) 與 [EasterGhost repo](https://github.com/EasterGhost/RailOptimization) 均宣告 GPL-3.0-only；現行 README 說這條發行線起自 FxMorin fork 且現行實作已大幅重寫。 | GPLv3 是該實作可供再散布的重要證據；若按 GPL-3.0-only 發布，必須保留 GPL 條款與 notices。舊版 README 的「不得合併」與 GPL 授權聲明並存，造成文字衝突；要完全消除此矛盾，最好向目前維護者確認 GPL grant 涵蓋該初始 RailLogic／Leaf patch。 |
+| Minecraft `0083-Fix-Pufferfish-and-Purpur-patches.patch`、Paper server `0068-Fix-Pufferfish-and-Purpur-patches.patch` | Patch 直接改動含 Pufferfish／Purpur 標記的程式，但 mail header 未提供來源與 license。[Pufferfish PATCH-LICENSE](https://github.com/pufferfish-gg/Pufferfish/blob/b98b265dae06fd59805c8811ea14f92b078e07a1/PATCH-LICENSE) 是 GPL-3.0；[Purpur LICENSE](https://github.com/PurpurMC/Purpur/blob/aa527e902dc11a5ff6f35d255f43babd6ee7d453/LICENSE) 是 MIT。 | 需按各 diff hunk 追到上游來源並保留 notices；以其中任一上游 repo 的整體 license 直接替整個混合 patch 定性並不充分。 |
+| Minecraft `0239`、`0292`、`0324` Paper issue／PR references | `0239` 引用 Paper PR #11840（目前 open，且候選 patch 僅加一個取消時不生火的 guard）；`0324` 引用 PR #13376（open，候選實作與 PR 的 range clamp 方式不同）。`0292` 引用已合併的 [Paper PR #13455](https://github.com/PaperMC/Paper/pull/13455)，但候選 patch 明寫改用 `EvictingRingList` 重寫，不是把 PR 的 `ArrayListDeque` diff 原樣複製。Pinned [Paper LICENSE.md](https://github.com/PaperMC/Paper/blob/e4d6dfd1597968e78a3d405dce73d1d1f14a4b81/LICENSE.md) 說明未列名貢獻者採 GPL。 | 這些 issue／PR URL 本身不是 license；線上 diff 比較未發現 `0239`／`0324` 直接複製 PR 程式碼。`0292` 應維持 GPL 相容的發佈與 notices，並保留其對 Paper PR 的來源記錄。 |
+| Minecraft `0146-Use-caffeine-cache-for-kickPermission-instead-of-usi.patch` | Header 有 Caffeine、Apache-2.0 完整聲明及 license 文本；這是先前 inventory parser 遺漏的格式。本次 parser 已納入統計。 | 確認發佈包保留 Apache-2.0 notice；本 patch 表面上是引用 Caffeine API 替換 cache 實作，並非將 Caffeine library source vendoring 進 repo。 |
+
+目前可確認的公共 repo license 頁面還包括 Purpur MIT、Pufferfish GPL-3.0、Lithium LGPL-3.0；上游 repo license 只協助判斷其明確受授權的內容，不能證明候選 patch 一定取自該 repo／revision，也不能替代 hunk-level provenance 與 notice 核對。
 
 ## 功能開關與風險預設盤點
 
@@ -104,7 +130,6 @@ Async mob spawning、parallel world ticking、async pathfinding、async entity t
 
 - `db438efe` r1 的 `DoubleDiagnostics` 回報 async mob-spawning、DFC 的**設定值**以及 BitSet pool hits/misses/bypasses/dropped/duplicate releases；該 JAR 沒有 DFC compile counters。2026-11-17 source diff 增加固定的 DFC compile success/failure/fallback counters。診斷命令需 OP；資料欄位固定、不含 player/world 資料，不做每 tick 輸出。設定值不是 runtime fallback 指標。
 - `db438efe` 的 `:leaf-server:compileJava`、`:leaf-server:test --tests org.bukkit.support.suite.LeafTestSuite` 及完整 `:leaf-server:test` 均通過。完整 run 有 124 份 JUnit XML、20,843 tests、0 failures/errors、19 skips（FactoryItemMaterial 4、RegistryClass 9、RegistryConversion 6）；Gradle 回報 `BUILD SUCCESSFUL`，耗時 10m52s。
-- 2026-11-17 recovery checkpoint `f245d5ba` 保存設定審核與 DFC counters；其當時 `:leaf-server:applyAllServerPatches` 成功（7m37s），定向 `LeafTestSuite` 為 55 tests、0 failures/errors/skips。這是歷史驗證，不取代上方 2026-11-19 工作樹的完整測試與建置結果。
 - `:leaf-server:assemble :leaf-server:createLeafclipJar` 在 `db438efe` 成功，Java 25.0.4，7m26s。Leafclip 在全新暫存目錄載入 Double、輸出 startup diagnostics、發現 0 plugins，並因 `eula=false` 正常停止；沒有接受 EULA 或建立世界。
 
 ## 開發包識別
@@ -121,7 +146,7 @@ Async mob spawning、parallel world ticking、async pathfinding、async entity t
 
 ## 尚未完成
 
-1. 442 個 patches 的逐項來源 revision、衍生內容、license、依賴 notices 與 SPDX/SBOM 審查；尤其確認 Leaf patch 0222 是否衍生或修改 Pufferfish GPL-3.0-only patch 0081 的程式。
+1. 452 個 patches 的逐項來源 revision、衍生內容、license、依賴 notices 與 SPDX/SBOM 審查；優先釐清 0219（RailOptimization）、0017／0196（AntiXray SDK）、0110 等 SparklyPaper patches、0222（Pufferfish）、0299／0300／0307（Leaves／Lithium）、Polpot 與 0083／0068 的來源與授權。
 2. 代表性 Paper plugins、Paper 26.2 disposable world 的啟動／存檔／停止／重啟／回復。
 3. 固定 seed/datapacks worldgen NBT 比較及 gameplay、concurrency、shutdown stress。
 4. Paper/Leaf/Double 同機同世界 workload 的 JFR、heap、GC、TPS/MSPT、chunk 與 save latency 對照。
