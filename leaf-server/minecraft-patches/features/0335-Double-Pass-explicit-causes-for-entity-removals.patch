@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Tue, 10 Nov 2026 23:10:00 +0800
+Subject: [PATCH] Double: Pass explicit causes for entity removals
+
+
+diff --git a/net/minecraft/gametest/framework/GameTestHelper.java b/net/minecraft/gametest/framework/GameTestHelper.java
+index 146c404ac0471ed7df6d3740859663aa962e7a60..46a3c21a9ab3b067d7f66f4293afb93db8f2046b 100644
+--- a/net/minecraft/gametest/framework/GameTestHelper.java
++++ b/net/minecraft/gametest/framework/GameTestHelper.java
+@@ -151,7 +151,7 @@ public class GameTestHelper {
+         BlockPos absolutePos = this.absolutePos(pos);
+ 
+         for (ItemEntity entity : this.getLevel().getEntities(EntityTypes.ITEM, new AABB(absolutePos).inflate(distance), Entity::isAlive)) {
+-            entity.remove(Entity.RemovalReason.KILLED);
++            entity.remove(Entity.RemovalReason.KILLED, null);
+         }
+     }
+ 
+@@ -224,7 +224,7 @@ public class GameTestHelper {
+     }
+ 
+     public void discard(final Entity entity) {
+-        entity.discard();
++        entity.discard(null);
+     }
+ 
+     public <E extends Entity> E findOneEntity(final EntityType<E> entityType) {
+diff --git a/net/minecraft/world/item/LeadItem.java b/net/minecraft/world/item/LeadItem.java
+index 5a03357629e1450155c816180b5954064422a7e0..e532b29005442edef43eb050f4985062481ef527 100644
+--- a/net/minecraft/world/item/LeadItem.java
++++ b/net/minecraft/world/item/LeadItem.java
+@@ -49,7 +49,7 @@ public class LeadItem extends Item {
+             level.getCraftServer().getPluginManager().callEvent(event);
+ 
+             if (event.isCancelled()) {
+-                activeKnot.discard();
++                activeKnot.discard(null);
+                 return InteractionResult.PASS;
+             }
+         }
+@@ -70,7 +70,7 @@ public class LeadItem extends Item {
+         }
+ 
+         if (existingKnot.isEmpty()) {
+-            activeKnot.discard();
++            activeKnot.discard(null);
+         }
+ 
+         return InteractionResult.PASS;

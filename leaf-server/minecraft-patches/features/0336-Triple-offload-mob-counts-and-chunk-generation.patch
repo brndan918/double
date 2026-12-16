@@ -1,0 +1,271 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Sat, 21 Nov 2026 00:04:46 +0800
+Subject: [PATCH] Triple: offload mob counts and chunk generation
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
+index 640548d78b87653871dd1f7b0f84574c5e205fe8..d139fd06fb10160a59d88ae35c7db7bd5dcfc0a0 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
+@@ -283,7 +283,7 @@ public final class ChunkTaskScheduler {
+         this.lockShift = Math.max(((ChunkSystemServerLevel)world).moonrise$getRegionChunkShift(), ThreadedTicketLevelPropagator.SECTION_SHIFT);
+         this.schedulingLockArea = new ReentrantAreaLock(this.getChunkSystemLockShift());
+ 
+-        this.parallelGenExecutor = MoonriseCommon.SERVER_GROUP.createExecutor();
++        this.parallelGenExecutor = org.dreeam.leaf.async.FeatureCoreExecutors.createChunkGenerationQueue(); // Triple - dedicate parallel-safe chunk generation to its feature pool
+         this.loadExecutor = MoonriseCommon.SERVER_GROUP.createExecutor();
+         this.radiusAwareScheduler = new AreaDependentQueue(this.parallelGenExecutor, 4); // 4 -> 16x16 grid
+         this.ioExecutor = MoonriseCommon.SERVER_IO_GROUP.createExecutor();
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index f3e11a3e550b0898b8126df34ecd4a371437fa96..73f2b557d0366b32d768a965b9ecb46d3f0a8c5f 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -339,7 +339,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     public static final long SERVER_INIT = System.nanoTime(); // Paper - Lag compensation
+     public boolean lagging = false; // Purpur - Lagging threshold
+     protected boolean upnp = false; // Purpur - UPnP Port Forwarding
+-    public gg.pufferfish.pufferfish.util.AsyncExecutor mobSpawnExecutor = new gg.pufferfish.pufferfish.util.AsyncExecutor("Leaf Async Mob Spawn Thread"); // Pufferfish - optimize mob spawning // Leaf - Fix Pufferfish and Purpur patches - Unify thread name
++    public final java.util.concurrent.ThreadPoolExecutor mobSpawnExecutor = org.dreeam.leaf.async.ExecutorFactory.buildMobSpawningExecutor(); // Triple - dedicated mob-spawn calculation workers
+     public java.util.concurrent.Semaphore serverLevelTickingSemaphore = null; // Leaf - SparklyPaper - parallel world ticking
+     // Paper start - improve tick loop
+     public final ca.spottedleaf.common.time.TickData tickTimes1s  = new ca.spottedleaf.common.time.TickData(java.util.concurrent.TimeUnit.SECONDS.toNanos(1L));
+diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
+index 738e3885297e65080cd514127d6ac19c42efd486..46766cd2d6cc8caba74d2f1eee2c002c664665eb 100644
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -430,7 +430,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+ 
+         org.purpurmc.purpur.task.BossBarTask.startAll(); // Purpur - Implement TPSBar
+         if (org.purpurmc.purpur.PurpurConfig.beeCountPayload) org.purpurmc.purpur.task.BeehiveTask.instance().register(); // Purpur - Give bee counts in beehives to Purpur clients
+-        if (org.dreeam.leaf.config.modules.async.AsyncMobSpawning.enabled) mobSpawnExecutor.start(); // Pufferfish
++        if (org.dreeam.leaf.config.modules.async.AsyncMobSpawning.enabled) mobSpawnExecutor.prestartAllCoreThreads(); // Triple - dedicated mob-spawn calculation workers
+ 
+         this.saveEverything(false, true, true);
+         this.notificationManager().serverStarted();
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 3e593b17ead582b9d0c36c6fad51a0e0b10f0ed9..aa9aab49a61be245926c1d0fecceab9386fa6d19 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -555,17 +555,28 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             // Leaf start - optimize mob spawning
+             if (_pufferfish_spawnCountsReady.getAndSet(false) && level.paperConfig().entities.spawning.perPlayerMobSpawns) {
+                 final int mapped = distanceManager.getNaturalSpawnChunkCount();
+-                final Iterable<Entity> allEntities = this.level.getAllEntities();
+-                level.getServer().mobSpawnExecutor.submit(() -> {
+-                    // This ensures the caps are properly enforced by using the correct calculator
+-                    lastSpawnState = NaturalSpawner.createStateAsync( // Leaf - optimize mob spawning
++                final List<NaturalSpawner.SpawnCountInput> snapshot =
++                    NaturalSpawner.snapshotSpawnCountInputs(this.level.getAllEntities(), this.level);
++                try {
++                    NaturalSpawner.createStateAsync(
+                         mapped,
+-                        allEntities,
+-                        this.level
+-                    );
+-                    // Leaf end - optimize mob spawning
++                        snapshot,
++                        level.getServer().mobSpawnExecutor,
++                        org.dreeam.leaf.config.modules.async.AsyncMobSpawning.workerThreads
++                    ).whenComplete((spawnState, failure) -> {
++                        if (failure != null) {
++                            net.minecraft.server.MinecraftServer.LOGGER.error("Failed to calculate asynchronous mob spawn counts; skipping this spawn-count update.", failure);
++                            lastSpawnState = null;
++                        } else {
++                            lastSpawnState = spawnState;
++                        }
++                        _pufferfish_spawnCountsReady.set(true);
++                    });
++                } catch (java.util.concurrent.RejectedExecutionException rejection) {
++                    net.minecraft.server.MinecraftServer.LOGGER.error("Mob-spawn calculation queue is full; calculating spawn counts on the server thread.", rejection);
++                    lastSpawnState = NaturalSpawner.createStateFromSnapshots(mapped, snapshot);
+                     _pufferfish_spawnCountsReady.set(true);
+-                });
++                }
+             }
+         }
+         // Pufferfish end
+diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
+index bfcfcd144be8eb2b803f40c312be1fb7df7ce780..1cec6a86b2256071a1559c6b4f192b0575ec66ca 100644
+--- a/net/minecraft/world/level/NaturalSpawner.java
++++ b/net/minecraft/world/level/NaturalSpawner.java
+@@ -8,6 +8,8 @@ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Objects;
+ import java.util.Optional;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.Executor;
+ import java.util.function.Consumer;
+ import java.util.stream.Stream;
+ import net.minecraft.SharedConstants;
+@@ -731,46 +733,131 @@ public final class NaturalSpawner {
+         boolean test(final EntityType<?> type, final BlockPos blockPos, final ChunkAccess levelChunk);
+     }
+ 
+-    // Leaf start - optimize mob spawning
+-    // Copied and modified from `createState`
+-    public static NaturalSpawner.SpawnState createStateAsync(
+-        final int spawnableChunkCount, final Iterable<Entity> entities, final ServerLevel level
+-    ) {
+-        // Paper end - Optional per player mob spawns
+-        PotentialCalculator spawnPotential = new PotentialCalculator();
+-        Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
+-        it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> chunkCap = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+-        boolean countAllMobsForSpawning = level.paperConfig().entities.spawning.countAllMobsForSpawning;
++    public record SpawnCountInput(BlockPos pos, long chunkKey, MobCategory category, double charge) {
++    }
++
++    public static List<SpawnCountInput> snapshotSpawnCountInputs(final Iterable<Entity> entities, final ServerLevel level) {
++        final List<SpawnCountInput> inputs = new ArrayList<>();
++        final boolean countAllMobsForSpawning = level.paperConfig().entities.spawning.countAllMobsForSpawning;
+         for (Entity entity : entities) {
+             if (!(entity instanceof Mob mob && (mob.isPersistenceRequired() || mob.requiresCustomPersistence()))) {
+-                MobCategory category = entity.getType().getCategory();
++                final EntityType<?> type = entity.getType();
++                final MobCategory category = type.getCategory();
+                 if (category != MobCategory.MISC) {
+-                    // Paper start - Only count natural spawns
+                     if (!countAllMobsForSpawning &&
+                         !(entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL ||
+                             entity.spawnReason == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN)) {
+                         continue;
+                     }
+-                    // Paper end - Only count natural spawns
+-                    BlockPos pos = entity.blockPosition();
+-                    LevelChunk chunk = level.getChunkSource().fullChunks.get(ChunkPos.pack(pos));
++                    final BlockPos entityPos = entity.blockPosition();
++                    final BlockPos pos = new BlockPos(entityPos.getX(), entityPos.getY(), entityPos.getZ());
++                    final LevelChunk chunk = level.getChunkSource().fullChunks.get(ChunkPos.pack(pos));
+                     if (chunk != null) {
+-                        MobSpawnSettings.MobSpawnCost mobSpawnCost = getRoughBiome(pos, chunk).getMobSettings().getMobSpawnCost(entity.getType());
+-                        if (mobSpawnCost != null) {
+-                            spawnPotential.addCharge(entity.blockPosition(), mobSpawnCost.charge());
+-                        }
+-
+-                        mobCounts.addTo(category, 1);
+-                        final int index = entity.getType().getCategory().ordinal();
+-                        ++chunkCap.computeIfAbsent(chunk.coordinateKey, k -> new int[net.minecraft.server.level.ServerPlayer.MOBCATEGORY_TOTAL_ENUMS])[index];
++                        final MobSpawnSettings.MobSpawnCost spawnCost =
++                            getRoughBiome(pos, chunk).getMobSettings().getMobSpawnCost(type);
++                        inputs.add(new SpawnCountInput(pos, chunk.coordinateKey, category, spawnCost == null ? 0.0 : spawnCost.charge()));
+                     }
+                 }
+             }
+         }
+ 
++        return List.copyOf(inputs);
++    }
++
++    public static CompletableFuture<NaturalSpawner.SpawnState> createStateAsync(
++        final int spawnableChunkCount,
++        final List<SpawnCountInput> inputs,
++        final Executor executor,
++        final int workerCount
++    ) {
++        if (inputs.isEmpty()) {
++            return CompletableFuture.completedFuture(createStateFromSnapshots(spawnableChunkCount, inputs));
++        }
++
++        final int workers = Math.max(1, Math.min(workerCount, inputs.size()));
++        final int partitionSize = (inputs.size() + workers - 1) / workers;
++        final List<CompletableFuture<SpawnCountPartial>> futures = new ArrayList<>(workers);
++        for (int start = 0; start < inputs.size(); start += partitionSize) {
++            final int from = start;
++            final int to = Math.min(inputs.size(), start + partitionSize);
++            futures.add(CompletableFuture.supplyAsync(() -> calculateSpawnCountPartial(inputs, from, to), executor));
++        }
++
++        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
++            .thenApply(ignored -> combineSpawnCountPartials(spawnableChunkCount, futures));
++    }
++
++    public static NaturalSpawner.SpawnState createStateFromSnapshots(
++        final int spawnableChunkCount,
++        final List<SpawnCountInput> inputs
++    ) {
++        return combineSpawnCountPartials(
++            spawnableChunkCount,
++            List.of(CompletableFuture.completedFuture(calculateSpawnCountPartial(inputs, 0, inputs.size())))
++        );
++    }
++
++    private static SpawnCountPartial calculateSpawnCountPartial(
++        final List<SpawnCountInput> inputs,
++        final int from,
++        final int to
++    ) {
++        final PotentialCalculator spawnPotential = new PotentialCalculator();
++        final Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
++        final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> chunkCap =
++            new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
++        for (int i = from; i < to; i++) {
++            final SpawnCountInput input = inputs.get(i);
++            spawnPotential.addCharge(input.pos(), input.charge());
++            mobCounts.addTo(input.category(), 1);
++            final int index = input.category().ordinal();
++            ++chunkCap.computeIfAbsent(
++                input.chunkKey(),
++                key -> new int[net.minecraft.server.level.ServerPlayer.MOBCATEGORY_TOTAL_ENUMS]
++            )[index];
++        }
++        return new SpawnCountPartial(spawnPotential, mobCounts, chunkCap);
++    }
++
++    private static NaturalSpawner.SpawnState combineSpawnCountPartials(
++        final int spawnableChunkCount,
++        final List<CompletableFuture<SpawnCountPartial>> futures
++    ) {
++        final PotentialCalculator spawnPotential = new PotentialCalculator();
++        final Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
++        final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> chunkCap =
++            new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
++
++        for (CompletableFuture<SpawnCountPartial> future : futures) {
++            final SpawnCountPartial partial = future.join();
++            spawnPotential.addChargesFrom(partial.spawnPotential());
++            for (Object2IntMap.Entry<MobCategory> entry : partial.mobCounts().object2IntEntrySet()) {
++                mobCounts.addTo(entry.getKey(), entry.getIntValue());
++            }
++            final var iterator = partial.chunkCap().long2ObjectEntrySet().fastIterator();
++            while (iterator.hasNext()) {
++                final var entry = iterator.next();
++                final int[] combined = chunkCap.computeIfAbsent(
++                    entry.getLongKey(),
++                    key -> new int[net.minecraft.server.level.ServerPlayer.MOBCATEGORY_TOTAL_ENUMS]
++                );
++                final int[] counts = entry.getValue();
++                for (int i = 0; i < combined.length; i++) {
++                    combined[i] += counts[i];
++                }
++            }
++        }
++
+         return new NaturalSpawner.SpawnState(spawnableChunkCount, mobCounts, spawnPotential, null, chunkCap);
+     }
+ 
++    private record SpawnCountPartial(
++        PotentialCalculator spawnPotential,
++        Object2IntOpenHashMap<MobCategory> mobCounts,
++        it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<int[]> chunkCap
++    ) {
++    }
++
+     // Copied and modified from `isValidSpawnPostitionForType`
+     private static PreSpawnStatus isValidSpawnPostitionForTypeWithChunk(
+         // Paper end - PreCreatureSpawnEvent
+diff --git a/net/minecraft/world/level/PotentialCalculator.java b/net/minecraft/world/level/PotentialCalculator.java
+index 9c1a66858b77ab5faaa3ae420d99a3baf6c7435b..480acfdbf614c8740d8e2be25014a0aa3c461569 100644
+--- a/net/minecraft/world/level/PotentialCalculator.java
++++ b/net/minecraft/world/level/PotentialCalculator.java
+@@ -13,6 +13,10 @@ public class PotentialCalculator {
+         }
+     }
+ 
++    void addChargesFrom(final PotentialCalculator other) {
++        this.charges.addAll(other.charges);
++    }
++
+     public double getPotentialEnergyChange(final BlockPos pos, final double charge) {
+         if (charge == 0.0) {
+             return 0.0;

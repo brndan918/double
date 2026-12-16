@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Sat, 14 Nov 2026 11:31:00 +0800
+Subject: [PATCH] Double build identity regression tests
+
+---
+diff --git a/src/test/java/io/papermc/paper/ServerBuildInfoTest.java b/src/test/java/io/papermc/paper/ServerBuildInfoTest.java
+new file mode 100644
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/ServerBuildInfoTest.java
+@@ -0,0 +1,49 @@
++package io.papermc.paper;
++
++import java.time.Instant;
++import java.util.Optional;
++import java.util.OptionalInt;
++import net.kyori.adventure.key.Key;
++import net.kyori.adventure.text.Component;
++import net.kyori.adventure.text.format.NamedTextColor;
++import org.bukkit.support.environment.Normal;
++import org.dreeam.leaf.version.LeafVersionFetcher;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@Normal
++class ServerBuildInfoTest {
++
++    @Test
++    void recognizesDoubleAndLegacyServerBrands() {
++        final ServerBuildInfoImpl info = new ServerBuildInfoImpl(
++            ServerBuildInfo.BRAND_DOUBLE_ID,
++            "Double",
++            "26.2",
++            "26.2",
++            OptionalInt.empty(),
++            Instant.EPOCH,
++            Optional.empty(),
++            Optional.empty()
++        );
++
++        assertTrue(info.isBrandCompatible(ServerBuildInfo.BRAND_DOUBLE_ID));
++        assertTrue(info.isBrandCompatible(ServerBuildInfo.BRAND_LEAF_ID));
++        assertTrue(info.isBrandCompatible(ServerBuildInfo.BRAND_PAPER_ID));
++        assertTrue(info.isBrandCompatible(ServerBuildInfo.BRAND_GALE_ID));
++        assertTrue(info.isBrandCompatible(ServerBuildInfo.BRAND_PUFFERFISH_ID));
++        assertTrue(info.isBrandCompatible(ServerBuildInfo.BRAND_PURPUR_ID));
++        assertFalse(info.isBrandCompatible(Key.key("example", "unknown")));
++    }
++
++    @Test
++    void updateMessageDoesNotClaimALeafUpdateChannel() {
++        assertEquals(
++            Component.text("Double development build: update checks are not configured.", NamedTextColor.YELLOW),
++            new LeafVersionFetcher().getVersionMessage()
++        );
++    }
++}

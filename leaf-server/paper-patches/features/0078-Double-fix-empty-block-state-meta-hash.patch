@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Fri, 13 Nov 2026 00:30:00 +0800
+Subject: [PATCH] Double: preserve hash contract for empty block state meta
+---
+diff --git a/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaBlockState.java b/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaBlockState.java
+index 32a55c327..bcb7caf0e 100644
+--- a/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaBlockState.java
++++ b/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaBlockState.java
+@@ -237,6 +237,10 @@ public class CraftMetaBlockState extends CraftMetaItem implements BlockStateMeta
+         final int original;
+         int hash = original = super.applyHash();
+ 
++        if (this.blockEntityTag.isEmpty() && this.components.isEmpty()) {
++            return original;
++        }
++
+         hash = 61 * hash + this.blockEntityTag.hashCode();
+         hash = 61 * hash + this.components.hashCode();
+ 
+-- 
+2.49.0

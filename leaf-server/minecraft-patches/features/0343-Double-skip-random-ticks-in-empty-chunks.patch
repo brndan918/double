@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 22:28:02 +0800
+Subject: [PATCH] Double: skip random ticks in empty chunks
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 83bd58a..82743c4 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -794,8 +794,21 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+     public boolean isEmpty() {
+         return false;
+     }
+ 
++    public boolean isProvablyEmptyForRandomTick() {
++        if (!this.blockEntities.isEmpty()) {
++            return false;
++        }
++
++        for (LevelChunkSection section : this.sections) {
++            if (!section.hasOnlyAir()) {
++                return false;
++            }
++        }
++        return true;
++    }
++
+     public void replaceWithPacketData(
+         final FriendlyByteBuf buffer,
+         final Map<Heightmap.Types, long[]> heightmaps,
+         final Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> blockEntities
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 8ab5d05..43a79da 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1276,9 +1276,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         } // Paper - Option to disable ice and snow
+ 
+         profiler.popPush("tickBlocks");
+         if (tickSpeed > 0) {
+-            this.optimiseRandomTick(chunk, tickSpeed); // Paper - optimise random ticking
++            if (!chunk.isProvablyEmptyForRandomTick()) {
++                this.optimiseRandomTick(chunk, tickSpeed); // Paper - optimise random ticking
++            }
+         }
+ 
+         profiler.pop();
+     }

@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Tue, 16 Dec 2026 16:39:53 +0800
+Subject: [PATCH] Double: detect template pool fallback cycles
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/level/levelgen/structure/pools/StructureTemplatePool.java b/net/minecraft/world/level/levelgen/structure/pools/StructureTemplatePool.java
+index 485e729..095536a 100644
+--- a/net/minecraft/world/level/levelgen/structure/pools/StructureTemplatePool.java
++++ b/net/minecraft/world/level/levelgen/structure/pools/StructureTemplatePool.java
+@@ -7,13 +7,19 @@ import com.mojang.datafixers.util.Pair;
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+ import java.util.List;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
+ import java.util.function.Function;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Holder;
++import net.minecraft.core.Registry;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.RegistryFileCodec;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.util.StringRepresentable;
+ import net.minecraft.util.Util;
+ import net.minecraft.world.level.block.Rotation;
+@@ -113,8 +119,56 @@ public class StructureTemplatePool {
+     public int size() {
+         return this.templates.size();
+     }
+ 
++    public static void validateRegistry(
++        final Registry<StructureTemplatePool> pools,
++        final Map<ResourceKey<?>, Exception> loadingErrors
++    ) {
++        Set<ResourceKey<StructureTemplatePool>> visiting = new HashSet<>();
++        Set<ResourceKey<StructureTemplatePool>> visited = new HashSet<>();
++
++        pools.listElements().forEach(poolHolder -> {
++            if (!visited.contains(poolHolder.key())) {
++                validateFallbackCycle(poolHolder.key(), pools, visiting, visited, loadingErrors);
++            }
++        });
++    }
++
++    private static boolean validateFallbackCycle(
++        final ResourceKey<StructureTemplatePool> key,
++        final Registry<StructureTemplatePool> pools,
++        final Set<ResourceKey<StructureTemplatePool>> visiting,
++        final Set<ResourceKey<StructureTemplatePool>> visited,
++        final Map<ResourceKey<?>, Exception> loadingErrors
++    ) {
++        if (key.identifier().equals(Identifier.withDefaultNamespace("empty"))) {
++            return true;
++        }
++        if (visiting.contains(key)) {
++            loadingErrors.put(key, new IllegalStateException("Structure template pool fallback cycle detected at " + key.identifier()));
++            return false;
++        }
++        if (visited.contains(key)) {
++            return true;
++        }
++
++        visiting.add(key);
++        StructureTemplatePool pool = pools.getOptional(key).orElse(null);
++        if (pool != null) {
++            Holder<StructureTemplatePool> fallback = pool.getFallback();
++            if (fallback.unwrapKey().isPresent()) {
++                ResourceKey<StructureTemplatePool> fallbackKey = fallback.unwrapKey().get();
++                if (pools.containsKey(fallbackKey)) {
++                    validateFallbackCycle(fallbackKey, pools, visiting, visited, loadingErrors);
++                }
++            }
++        }
++        visiting.remove(key);
++        visited.add(key);
++        return true;
++    }
++
+     public enum Projection implements StringRepresentable {
+         TERRAIN_MATCHING("terrain_matching", ImmutableList.of(new GravityProcessor(Heightmap.Types.WORLD_SURFACE_WG, -1))),
+         RIGID("rigid", ImmutableList.of());
+ 
+diff --git a/net/minecraft/resources/RegistryDataLoader.java b/net/minecraft/resources/RegistryDataLoader.java
+index aeb6055..9d85e4e 100644
+--- a/net/minecraft/resources/RegistryDataLoader.java
++++ b/net/minecraft/resources/RegistryDataLoader.java
+@@ -90,9 +90,9 @@ public class RegistryDataLoader {
+         new RegistryDataLoader.RegistryData<>(Registries.PLACED_FEATURE, PlacedFeature.DIRECT_CODEC),
+         new RegistryDataLoader.RegistryData<>(Registries.STRUCTURE, Structure.DIRECT_CODEC),
+         new RegistryDataLoader.RegistryData<>(Registries.STRUCTURE_SET, StructureSet.DIRECT_CODEC),
+         new RegistryDataLoader.RegistryData<>(Registries.PROCESSOR_LIST, StructureProcessorType.DIRECT_CODEC),
+-        new RegistryDataLoader.RegistryData<>(Registries.TEMPLATE_POOL, StructureTemplatePool.DIRECT_CODEC),
++        new RegistryDataLoader.RegistryData<>(Registries.TEMPLATE_POOL, StructureTemplatePool.DIRECT_CODEC, StructureTemplatePool::validateRegistry),
+         new RegistryDataLoader.RegistryData<>(Registries.NOISE_SETTINGS, NoiseGeneratorSettings.DIRECT_CODEC),
+         new RegistryDataLoader.RegistryData<>(Registries.NOISE, NormalNoise.NoiseParameters.DIRECT_CODEC),
+         new RegistryDataLoader.RegistryData<>(Registries.DENSITY_FUNCTION, DensityFunctions.DIRECT_CODEC),
+         new RegistryDataLoader.RegistryData<>(Registries.WORLD_PRESET, WorldPreset.DIRECT_CODEC),

@@ -1,0 +1,119 @@
+From e61b3ade127e18a6510befd8863e2b7ac2a8849d Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Sun, 22 Nov 2026 03:20:27 +0800
+Subject: [PATCH] Double: reduce entity query and spawn-list allocations
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ net/minecraft/server/level/ChunkMap.java      |  4 +--
+ .../server/level/ServerEntityGetter.java      | 34 +++++++++----------
+ net/minecraft/world/entity/LivingEntity.java  | 16 +++++++--
+ 3 files changed, 32 insertions(+), 22 deletions(-)
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 3706f0b..bb4a154 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -853,7 +853,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             pos, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
+         );
+         if (players == null) {
+-            return new ArrayList<>();
++            return List.of();
+         }
+ 
+         List<ServerPlayer> ret = null;
+@@ -874,7 +874,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             }
+         }
+ 
+-        return ret == null ? new ArrayList<>() : ret;
++        return ret == null ? List.of() : ret;
+         // Paper end - chunk tick iteration optimisation
+     }
+ 
+diff --git a/net/minecraft/server/level/ServerEntityGetter.java b/net/minecraft/server/level/ServerEntityGetter.java
+index cc6f4e2..9a604fc 100644
+--- a/net/minecraft/server/level/ServerEntityGetter.java
++++ b/net/minecraft/server/level/ServerEntityGetter.java
+@@ -38,7 +38,12 @@ public interface ServerEntityGetter extends EntityGetter {
+         final double z,
+         final AABB bb
+     ) {
+-        return this.getNearestEntity(this.getEntitiesOfClass(type, bb, entity -> true), targetConditions, source, x, y, z);
++        return this.getNearestEntity(
++            this.getEntitiesOfClass(type, bb, entity -> targetConditions.test(this.getLevel(), source, entity)),
++            x,
++            y,
++            z
++        );
+     }
+ 
+     default @Nullable LivingEntity getNearestEntity(
+@@ -53,13 +58,15 @@ public interface ServerEntityGetter extends EntityGetter {
+         double bestDistance = Double.MAX_VALUE;
+         LivingEntity nearestEntity = null;
+ 
+-        for (LivingEntity entity : this.getEntitiesOfClass(LivingEntity.class, bb, e -> e.is(tag))) {
+-            if (targetConditions.test(this.getLevel(), source, entity)) {
+-                double distance = entity.distanceToSqr(x, y, z);
+-                if (distance < bestDistance) {
+-                    bestDistance = distance;
+-                    nearestEntity = entity;
+-                }
++        for (LivingEntity entity : this.getEntitiesOfClass(
++            LivingEntity.class,
++            bb,
++            entity -> entity.is(tag) && targetConditions.test(this.getLevel(), source, entity)
++        )) {
++            double distance = entity.distanceToSqr(x, y, z);
++            if (distance < bestDistance) {
++                bestDistance = distance;
++                nearestEntity = entity;
+             }
+         }
+ 
+@@ -120,15 +127,6 @@ public interface ServerEntityGetter extends EntityGetter {
+     default <T extends LivingEntity> List<T> getNearbyEntities(
+         final Class<T> type, final TargetingConditions targetConditions, final LivingEntity source, final AABB bb
+     ) {
+-        List<T> nearby = this.getEntitiesOfClass(type, bb, entityx -> true);
+-        List<T> entities = new ArrayList<>();
+-
+-        for (T entity : nearby) {
+-            if (targetConditions.test(this.getLevel(), source, entity)) {
+-                entities.add(entity);
+-            }
+-        }
+-
+-        return entities;
++        return this.getEntitiesOfClass(type, bb, entity -> targetConditions.test(this.getLevel(), source, entity));
+     }
+ }
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 549bd28..97410fd 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -4054,8 +4054,20 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+             if (checkFallFlyTicks % 10 == 0) {
+                 int freeFallInterval = checkFallFlyTicks / 10;
+                 if (freeFallInterval % 2 == 0) {
+-                    List<EquipmentSlot> slotsWithGliders = EquipmentSlot.VALUES.stream().filter(slot -> canGlideUsing(this.getItemBySlot(slot), slot)).toList();
+-                    EquipmentSlot slotToDamage = Util.getRandom(slotsWithGliders, this.random);
++                    int gliderCount = 0;
++                    for (EquipmentSlot slot : EquipmentSlot.VALUES_ARRAY) {
++                        if (canGlideUsing(this.getItemBySlot(slot), slot)) {
++                            gliderCount++;
++                        }
++                    }
++                    int selectedGlider = this.random.nextInt(gliderCount);
++                    EquipmentSlot slotToDamage = null;
++                    for (EquipmentSlot slot : EquipmentSlot.VALUES_ARRAY) {
++                        if (canGlideUsing(this.getItemBySlot(slot), slot) && selectedGlider-- == 0) {
++                            slotToDamage = slot;
++                            break;
++                        }
++                    }
+                     // Purpur start - Implement elytra settings
+                     int damage = level().purpurConfig.elytraDamagePerSecond;
+                     if (level().purpurConfig.elytraDamageMultiplyBySpeed > 0) {

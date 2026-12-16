@@ -1,0 +1,76 @@
+name: CN | 问题反馈
+description: 创建一个问题反馈来帮助我们进步！
+type: "Bug"
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Double 目前是开发版本，没有公开发行渠道。请先搜索本仓库的现有问题，并注明测试的准确提交或构建版本。
+
+  - type: checkboxes
+    attributes:
+      label: 自我检查表
+      description: |
+        在浏览并填写其他选项之前, 请先勾选以下的框。
+      options:
+        - label: 我已搜索本仓库的现有问题
+          required: true
+        - label: 我报告的是 Double 构建的问题，并已注明提交或构建标识
+          required: true
+        - label: 我已检查此问题是否也出现在对应版本的 [Paper](https://papermc.io/downloads/paper) 或 [Leaf](https://github.com/Winds-Studio/Leaf) 上
+          required: false
+
+  - type: input
+    attributes:
+      label: Double 提交或构建版本
+      description: 请提供准确的提交哈希或构建标识。
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Java 版本和操作系统
+      description: 请提供 Java 运行时版本及操作系统。
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: 问题描述
+      description: 清晰简洁地描述所观察到的行为。
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: 所期望的行为
+      description: 清晰简洁地描述您预期发生的情况。
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: 如何复现？
+      description: 简单描述复现此问题的步骤。
+      placeholder: |
+        1. 进入服务器 '...'
+        2. 输入/example '...'
+        3. 服务器崩溃 '...'
+        4. 在控制台看到报错
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Spark profiler 链接
+      description: |
+        粘贴你的 Spark profiler 链接到此处, Spark profiler 往往包含了对解决此问题有用的信息, 
+        查阅 https://spark.lucko.me/docs/ 来学习如何使用 Spark。
+    validations:
+      required: false
+
+  - type: input
+    attributes:
+      label: 相关日志（如适用，须先清理敏感信息）
+      description: 分享前请移除凭证、玩家资料和私人服务器信息。

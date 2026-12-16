@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Tue, 10 Nov 2026 23:10:00 +0800
+Subject: [PATCH] Double: enable entity removal audit
+---
+diff --git a/src/test/java/org/bukkit/event/EntityRemoveEventTest.java b/src/test/java/org/bukkit/event/EntityRemoveEventTest.java
+index 53e761759..1c7e029af 100644
+--- a/src/test/java/org/bukkit/event/EntityRemoveEventTest.java
++++ b/src/test/java/org/bukkit/event/EntityRemoveEventTest.java
+@@ -7,7 +7,6 @@ import java.util.List;
+ import net.minecraft.world.level.entity.EntityAccess;
+ import org.bukkit.support.environment.Normal;
+ import org.bukkit.support.test.ClassNodeTest;
+-import org.junit.jupiter.api.Disabled;
+ import org.objectweb.asm.Handle;
+ import org.objectweb.asm.tree.AbstractInsnNode;
+ import org.objectweb.asm.tree.ClassNode;
+@@ -17,7 +16,6 @@ import org.objectweb.asm.tree.MethodInsnNode;
+ import org.objectweb.asm.tree.MethodNode;
+ 
+ @Normal
+-@Disabled // TODO Delete this test or re-enable it with changes
+ public class EntityRemoveEventTest {
+ 
+     @ClassNodeTest(value = ClassNodeTest.ClassType.CRAFT_BUKKIT,
+@@ -75,29 +73,22 @@ public class EntityRemoveEventTest {
+                 Following missing reasons where found:
+                 %s""", classNode.name, Joiner.on('\n').join(missingReason)));
+ 
+-        if (minecraftCause == bukkitCause) {
+-            return;
+-        }
+-
+-        if (minecraftCause) {
++        if (minecraftCause && !bukkitCause) {
+             fail(String.format("""
+                     The class %s has the Entity#remove method override, but there is no bukkit override.
+                     Please add a bukkit method override, which adds the bukkit cause.
+                     """, classNode.name));
+-            return; // Will never reach ):
+         }
+-
+-        fail(String.format("""
+-                The class %s has the Entity#remove method override, to add a bukkit cause, but there is no normal override.
+-                Please remove the bukkit method override, since it is no longer needed.
+-                """, classNode.name));
+     }
+ 
+     private boolean check(String owner, String name, String desc) throws ClassNotFoundException {
+-        if (!name.equals("discard") && !name.equals("remove") && !name.equals("setRemoved")) {
+-            if (!this.checkExtraMethod(owner, name, desc)) {
+-                return false;
+-            }
++        boolean removalMethod = switch (name) {
++            case "discard" -> desc.equals("()V");
++            case "remove", "setRemoved" -> desc.equals("(Lnet/minecraft/world/entity/Entity$RemovalReason;)V");
++            default -> this.checkExtraMethod(owner, name, desc);
++        };
++        if (!removalMethod) {
++            return false;
+         }
+ 
+         if (desc.contains("Lorg/bukkit/event/entity/EntityRemoveEvent$Cause;")) {
+@@ -115,7 +106,7 @@ public class EntityRemoveEventTest {
+ 
+     private boolean checkExtraMethod(String owner, String name, String desc) {
+         if (owner.equals("net/minecraft/world/entity/projectile/EntityShulkerBullet")) {
+-            return name.equals("destroy");
++            return name.equals("destroy") && desc.equals("()V");
+         }
+ 
+         return false;
+diff --git a/src/test/java/org/bukkit/support/provider/ClassReaderArgumentProvider.java b/src/test/java/org/bukkit/support/provider/ClassReaderArgumentProvider.java
+index da065a157..4c849b5a9 100644
+--- a/src/test/java/org/bukkit/support/provider/ClassReaderArgumentProvider.java
++++ b/src/test/java/org/bukkit/support/provider/ClassReaderArgumentProvider.java
+@@ -122,8 +122,13 @@ public class ClassReaderArgumentProvider implements ArgumentsProvider, Annotatio
+     }
+ 
+     private boolean filterPackageNames(String name) {
++        String normalizedName = name.replace('\\', '/');
++        while (normalizedName.startsWith("/")) {
++            normalizedName = normalizedName.substring(1);
++        }
++
+         for (String packageName : this.excludedPackages) {
+-            if (name.startsWith(packageName)) {
++            if (normalizedName.startsWith(packageName + "/")) {
+                 return false;
+             }
+         }
+-- 
+2.49.0

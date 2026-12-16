@@ -1,0 +1,15 @@
+name: EN | Feature request
+description: Suggest an idea to improve Double
+type: "Feature"
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Double is an experimental development project. Describe the problem this proposal would solve and any impact on server behavior or compatibility.
+  - type: textarea
+    attributes:
+      label: What feature do you want to see added?
+      description: A clear and concise description of your feature request.
+    validations:
+      required: true

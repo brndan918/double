@@ -1,0 +1,76 @@
+name: EN | Bug report
+description: Create a report to help us improve
+type: "Bug"
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Double is a development build with no public release channel. Search this repository's issues first, and include the exact commit or build you tested.
+
+  - type: checkboxes
+    attributes:
+      label: Checklist
+      description: |
+        Before you scroll down, select boxes below.
+      options:
+        - label: I have searched this repository's existing issues
+          required: true
+        - label: I am reporting an issue against a Double build and have included its commit or build identifier
+          required: true
+        - label: I checked whether the issue also occurs on the corresponding [Paper](https://papermc.io/downloads/paper) or [Leaf](https://github.com/Winds-Studio/Leaf) version
+          required: false
+
+  - type: input
+    attributes:
+      label: Double commit or build
+      description: Include the exact commit hash or build identifier.
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Java version and operating system
+      description: Include the Java runtime version and operating system.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: What behaviour is observed?
+      description: A clear and concise description of what the behavior is.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: What is the expected behavior?
+      description: A clear and concise description of what you expected to see.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: How to reproduce?
+      description: Steps to reproduce this behaviour.
+      placeholder: |
+        1. Enter server ...
+        2. Execute command /example ...
+        3. Server crashes ...
+        4. See error
+    validations:
+      required: true
+
+  - type: input
+    attributes:
+      label: Spark profiler link
+      description: |
+        Link of spark profiler, which including helpful information helps us to work with your issue,
+        see https://spark.lucko.me/docs/ to learn how to use spark.
+    validations:
+      required: false
+
+  - type: input
+    attributes:
+      label: Relevant sanitized logs (if applicable)
+      description: Remove credentials, player data, and private server details before sharing logs.

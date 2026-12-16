@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Mon, 16 Nov 2026 21:10:00 +0800
+Subject: [PATCH] Double: make async executor test deterministic
+
+---
+ src/test/java/gg/pufferfish/pufferfish/AsyncExecutorTest.java | 79 ++++++++++------------
+ 1 file changed, 37 insertions(+), 42 deletions(-)
+
+diff --git a/src/test/java/gg/pufferfish/pufferfish/AsyncExecutorTest.java b/src/test/java/gg/pufferfish/pufferfish/AsyncExecutorTest.java
+index a05766110..eae5ff3ab 100644
+--- a/src/test/java/gg/pufferfish/pufferfish/AsyncExecutorTest.java
++++ b/src/test/java/gg/pufferfish/pufferfish/AsyncExecutorTest.java
+@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
+ 
+ import org.bukkit.support.environment.LeafTest;
+ 
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.atomic.AtomicInteger;
+ 
+ @LeafTest
+@@ -18,42 +20,35 @@ public class AsyncExecutorTest {
+     @Test
+     public void testTaskSubmission() throws InterruptedException {
+         mobSpawnExecutor.start();
+-        int submittedTaskCount = 0;
++        final int submittedTaskCount = 4;
+         AtomicInteger completedTaskCount = new AtomicInteger(0);
+-        System.out.println("Submitting 1");
+-        submittedTaskCount++;
+-        mobSpawnExecutor.submit(() -> {
+-            try {
+-                System.out.println(" -> 1...");
+-                Thread.sleep(500);
+-                System.out.println(" -> 1 done");
+-                completedTaskCount.incrementAndGet();
+-            } catch (InterruptedException ignored) {
+-            }
+-        });
+-
+-        Thread.sleep(100);
+-
+-        System.out.println("Submitting...");
+-        submittedTaskCount++;
+-        mobSpawnExecutor.submit(() -> {
+-            System.out.println(" -> " + completedTaskCount.incrementAndGet());
+-        });
+-        submittedTaskCount++;
+-        mobSpawnExecutor.submit(() -> {
+-            System.out.println(" -> " + completedTaskCount.incrementAndGet());
+-        });
+-        submittedTaskCount++;
+-        mobSpawnExecutor.submit(() -> {
+-            System.out.println(" -> " + completedTaskCount.incrementAndGet());
+-        });
+-
+-        Thread.sleep(2000);
+-        mobSpawnExecutor.join(9999);
+-
+-        final int submittedTaskCountFinal = submittedTaskCount;
+-        final int completedTaskCountFinal = completedTaskCount.get();
+-
+-        Assertions.assertEquals(submittedTaskCountFinal, completedTaskCountFinal, "Submitted (" + submittedTaskCountFinal + ") tasks, but only (" +  completedTaskCountFinal + ") tasks completed." );
++        CountDownLatch completed = new CountDownLatch(submittedTaskCount);
++        try {
++            for (int i = 0; i < submittedTaskCount; i++) {
++                final boolean delay = i == 0;
++                mobSpawnExecutor.submit(() -> {
++                    try {
++                        if (delay) {
++                            Thread.sleep(500);
++                        }
++                        completedTaskCount.incrementAndGet();
++                    } catch (InterruptedException exception) {
++                        Thread.currentThread().interrupt();
++                    } finally {
++                        completed.countDown();
++                    }
++                });
++            }
++
++            Assertions.assertTrue(
++                completed.await(10, TimeUnit.SECONDS),
++                "Not all submitted tasks completed before timeout."
++            );
++        } finally {
++            mobSpawnExecutor.join(9999);
++        }
++
++        Assertions.assertEquals(submittedTaskCount, completedTaskCount.get(), "Not all submitted tasks completed.");
++        Assertions.assertFalse(mobSpawnExecutor.thread.isAlive(), "Executor thread should stop after join.");
+     }
+ }

@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Wed, 11 Nov 2026 23:50:00 +0800
+Subject: [PATCH] Double: test Brain memory cache invalidation
+
+---
+diff --git a/src/test/java/net/minecraft/world/entity/ai/BrainMemoryCacheTest.java b/src/test/java/net/minecraft/world/entity/ai/BrainMemoryCacheTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..05fb9e3a481b727018c680bc5fcf93a7f55c3d0c
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/entity/ai/BrainMemoryCacheTest.java
+@@ -0,0 +1,98 @@
++package net.minecraft.world.entity.ai;
++
++import java.util.List;
++import java.util.Map;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.ai.behavior.Behavior;
++import net.minecraft.world.entity.ai.memory.MemoryMap;
++import net.minecraft.world.entity.ai.memory.MemoryModuleType;
++import net.minecraft.world.entity.ai.memory.MemoryStatus;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.doReturn;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++@LeafTest
++class BrainMemoryCacheTest {
++
++    @Test
++    void behaviorRequirementsRefreshWhenMemoryPresenceChanges() {
++        Brain<LivingEntity> brain = new Brain<>(
++            List.of(MemoryModuleType.IS_PANICKING),
++            List.of(),
++            List.of(),
++            MemoryMap.EMPTY,
++            RandomSource.create(0L)
++        );
++        LivingEntity body = mock(LivingEntity.class);
++        doReturn(brain).when(body).getBrain();
++        TestBehavior behavior = new TestBehavior();
++
++        assertFalse(behavior.hasRequiredMemory(body));
++        long absentCount = brain.lithium$getMemoryValueModCount();
++
++        brain.setMemory(MemoryModuleType.IS_PANICKING, true);
++        assertEquals(absentCount + 1, brain.lithium$getMemoryValueModCount());
++        assertTrue(behavior.hasRequiredMemory(body));
++
++        long presentCount = brain.lithium$getMemoryValueModCount();
++        brain.setMemory(MemoryModuleType.IS_PANICKING, false);
++        assertEquals(presentCount, brain.lithium$getMemoryValueModCount());
++        assertTrue(behavior.hasRequiredMemory(body));
++
++        brain.setMemory(MemoryModuleType.IS_PANICKING, (Boolean)null);
++        assertEquals(presentCount + 1, brain.lithium$getMemoryValueModCount());
++        assertFalse(behavior.hasRequiredMemory(body));
++
++        long emptyCount = brain.lithium$getMemoryValueModCount();
++        brain.eraseMemory(MemoryModuleType.IS_PANICKING);
++        assertEquals(emptyCount, brain.lithium$getMemoryValueModCount());
++        assertFalse(behavior.hasRequiredMemory(body));
++    }
++
++    @Test
++    void behaviorRequirementsRefreshWhenMemoryExpires() {
++        Brain<LivingEntity> brain = new Brain<>(
++            List.of(MemoryModuleType.IS_PANICKING),
++            List.of(),
++            List.of(),
++            MemoryMap.EMPTY,
++            RandomSource.create(0L)
++        );
++        LivingEntity body = mock(LivingEntity.class);
++        doReturn(brain).when(body).getBrain();
++        ServerLevel level = mock(ServerLevel.class);
++        when(level.getGameTime()).thenReturn(0L);
++        TestBehavior behavior = new TestBehavior();
++
++        brain.setMemoryWithExpiry(MemoryModuleType.IS_PANICKING, true, 1L);
++        assertTrue(behavior.hasRequiredMemory(body));
++        long presentCount = brain.lithium$getMemoryValueModCount();
++
++        brain.tick(level, body);
++        assertEquals(presentCount, brain.lithium$getMemoryValueModCount());
++        assertTrue(behavior.hasRequiredMemory(body));
++
++        brain.tick(level, body);
++        assertEquals(presentCount + 1, brain.lithium$getMemoryValueModCount());
++        assertFalse(behavior.hasRequiredMemory(body));
++    }
++
++    private static final class TestBehavior extends Behavior<LivingEntity> {
++
++        private TestBehavior() {
++            super(Map.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT));
++        }
++
++        private boolean hasRequiredMemory(final LivingEntity body) {
++            return this.hasRequiredMemories(body);
++        }
++    }
++}

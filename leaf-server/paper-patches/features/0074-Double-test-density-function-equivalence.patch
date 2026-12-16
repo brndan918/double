@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Thu, 12 Nov 2026 02:22:20 +0800
+Subject: [PATCH] Double: test density function equivalence
+
+---
+diff --git a/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionEquivalenceTest.java b/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionEquivalenceTest.java
+new file mode 100644
+index 000000000..64453c71c
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionEquivalenceTest.java
+@@ -0,0 +1,93 @@
++package net.minecraft.world.level.levelgen;
++
++import java.util.List;
++import net.minecraft.core.HolderGetter;
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.level.biome.Climate;
++import net.minecraft.world.level.levelgen.synth.NormalNoise;
++import org.bukkit.support.RegistryHelper;
++import org.bukkit.support.environment.LeafTest;
++import org.dreeam.leaf.config.modules.opt.DensityFunctionCompiler;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++
++@LeafTest
++class RandomStateDensityFunctionEquivalenceTest {
++
++    @Test
++    void compiledOverworldRouterMatchesUncompiledSamples() {
++        RegistryAccess registries = RegistryHelper.registryAccess();
++        NoiseGeneratorSettings settings = registries.lookupOrThrow(Registries.NOISE_SETTINGS)
++            .getOrThrow(NoiseGeneratorSettings.OVERWORLD)
++            .value();
++        HolderGetter<NormalNoise.NoiseParameters> noises = registries.lookupOrThrow(Registries.NOISE);
++        boolean wasEnabled = DensityFunctionCompiler.enabled;
++        RandomState uncompiled;
++        RandomState compiled;
++
++        try {
++            DensityFunctionCompiler.enabled = false;
++            uncompiled = RandomState.create(settings, noises, 0L);
++            DensityFunctionCompiler.enabled = true;
++            compiled = RandomState.create(settings, noises, 0L);
++        } finally {
++            DensityFunctionCompiler.enabled = wasEnabled;
++        }
++
++        assertNotNull(compiled.router().c2me$getOriginalNoiseRouter());
++        List<DensityFunction> uncompiledFunctions = functions(uncompiled);
++        List<DensityFunction> compiledFunctions = functions(compiled);
++        int[][] positions = {{0, 0, 0}, {128, 64, -32}, {-256, -48, 192}};
++
++        for (int functionIndex = 0; functionIndex < uncompiledFunctions.size(); functionIndex++) {
++            for (int[] position : positions) {
++                DensityFunction.FunctionContext context =
++                    new DensityFunction.SinglePointContext(position[0], position[1], position[2]);
++                double expected = uncompiledFunctions.get(functionIndex).compute(context);
++                double actual = compiledFunctions.get(functionIndex).compute(context);
++                assertEquals(
++                    expected,
++                    actual,
++                    0.0D,
++                    "Density function " + functionIndex + " differs at " + List.of(position[0], position[1], position[2])
++                );
++            }
++        }
++    }
++
++    private static List<DensityFunction> functions(final RandomState state) {
++        NoiseRouter router = state.router();
++        Climate.Sampler sampler = state.sampler();
++        DensityFunction finalFinalDensity = router.c2me$getFinalFinalDensity();
++        if (finalFinalDensity == null) {
++            finalFinalDensity = DensityFunctions.add(router.finalDensity(), DensityFunctions.BeardifierMarker.INSTANCE);
++        }
++        return List.of(
++            router.barrierNoise(),
++            router.fluidLevelFloodednessNoise(),
++            router.fluidLevelSpreadNoise(),
++            router.lavaNoise(),
++            router.temperature(),
++            router.vegetation(),
++            router.continents(),
++            router.erosion(),
++            router.depth(),
++            router.ridges(),
++            router.preliminarySurfaceLevel(),
++            router.finalDensity(),
++            router.veinToggle(),
++            router.veinRidged(),
++            router.veinGap(),
++            finalFinalDensity,
++            sampler.temperature(),
++            sampler.humidity(),
++            sampler.continentalness(),
++            sampler.erosion(),
++            sampler.depth(),
++            sampler.weirdness()
++        );
++    }
++}

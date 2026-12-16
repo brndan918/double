@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Wed, 11 Nov 2026 23:50:00 +0800
+Subject: [PATCH] Double: test equipment clear unsubscribes stacks
+
+---
+diff --git a/src/test/java/net/minecraft/world/entity/EntityEquipmentTrackingTest.java b/src/test/java/net/minecraft/world/entity/EntityEquipmentTrackingTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..459ce41a021d3c59afea3924f0834c31ecd4d0d3
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/entity/EntityEquipmentTrackingTest.java
+@@ -0,0 +1,32 @@
++package net.minecraft.world.entity;
++
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@LeafTest
++class EntityEquipmentTrackingTest {
++
++    @Test
++    void clearUnsubscribesRemovedStackAndMarksEquipmentDirty() {
++        EntityEquipment equipment = new EntityEquipment();
++        equipment.inLevel = true;
++        ItemStack stack = new ItemStack(Items.STONE);
++        equipment.set(EquipmentSlot.HEAD, stack);
++
++        assertTrue(stack.lithium$isSubscribedWithData(equipment, 0));
++        equipment.lithium$onEquipmentChangesSent();
++
++        equipment.clear();
++
++        assertFalse(stack.lithium$isSubscribedWithData(equipment, 0));
++        assertTrue(equipment.lithium$hasUnsentEquipmentChanges());
++
++        equipment.set(EquipmentSlot.HEAD, stack);
++        assertTrue(stack.lithium$isSubscribedWithData(equipment, 0));
++    }
++}

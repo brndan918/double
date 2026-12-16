@@ -1,0 +1,64 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editors and IDEs
+.idea/
+!.idea/icon.svg
+.vscode/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+
+# Gradle and build output
+.gradle/
+.kotlin/
+.nb-cache/
+build/
+bin/
+out/
+target/
+run/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Paperweight-generated sources and files
+build-data/dev-imports.txt
+leaf-archived-patches/todo
+leaf-api/build.gradle.kts
+leaf-api/bin/
+leaf-server/build.gradle.kts
+leaf-server/bin/
+leaf-server/src/minecraft/
+paper-api/
+paper-server/
+
+# Logs, crash reports, and temporary files
+logs/
+crash-reports/
+*.log
+hs_err_pid*
+replay_pid*
+*.tmp
+*.bak
+*.swp
+*~
+.*.sw[a-p]
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+gradle.properties.local
+local.properties
+
+# Python tooling caches
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+
+# Local tooling
+.codegraph

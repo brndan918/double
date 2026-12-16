@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Sat, 14 Nov 2026 13:00:00 +0800
+Subject: [PATCH] Double: restore BitSet pool regression test to patch series
+
+---
+diff --git a/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterTest.java b/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterTest.java
+new file mode 100644
+index 0000000..251f43e
+--- /dev/null
++++ b/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterTest.java
+@@ -0,0 +1,93 @@
++package org.dreeam.leaf.util.cache;
++
++import java.util.BitSet;
++import java.util.Collections;
++import java.util.IdentityHashMap;
++import java.util.Set;
++import java.util.concurrent.FutureTask;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNotSame;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@LeafTest
++class CachedOrNewBitsGetterTest {
++
++    @Test
++    void poolBoundsRetentionAndSeparatesActiveLeases() throws Exception {
++        FutureTask<Void> task = new FutureTask<>(() -> {
++            BitSet[] leases = new BitSet[5];
++            for (int i = 0; i < leases.length; i++) {
++                leases[i] = CachedOrNewBitsGetter.getCachedOrNewBitSet(128);
++                for (int previous = 0; previous < i; previous++) {
++                    assertNotSame(leases[previous], leases[i]);
++                }
++            }
++
++            for (BitSet lease : leases) {
++                CachedOrNewBitsGetter.releaseBitSet(lease);
++            }
++
++            Set<BitSet> retained = Collections.newSetFromMap(new IdentityHashMap<>());
++            for (int i = 0; i < 4; i++) {
++                retained.add(CachedOrNewBitsGetter.getCachedOrNewBitSet(128));
++            }
++            assertEquals(4, retained.size());
++            for (int i = 0; i < 4; i++) {
++                assertTrue(retained.contains(leases[i]));
++            }
++            assertFalse(retained.contains(leases[4]));
++            for (BitSet lease : retained) {
++                CachedOrNewBitsGetter.releaseBitSet(lease);
++            }
++
++            BitSet oversized = CachedOrNewBitsGetter.getCachedOrNewBitSet((1 << 16) + 1);
++            assertTrue(oversized.size() > 1 << 16);
++            CachedOrNewBitsGetter.releaseBitSet(oversized);
++            BitSet pooled = CachedOrNewBitsGetter.getCachedOrNewBitSet(128);
++            assertNotSame(oversized, pooled);
++
++            BitSet active = CachedOrNewBitsGetter.getCachedOrNewBitSet(128);
++            assertNotSame(pooled, active);
++            active.set(17);
++            assertFalse(pooled.get(17));
++            CachedOrNewBitsGetter.releaseBitSet(active);
++            BitSet reused = CachedOrNewBitsGetter.getCachedOrNewBitSet(128);
++            assertSame(active, reused);
++            assertTrue(reused.isEmpty());
++
++            CachedOrNewBitsGetter.releaseBitSet(reused);
++            CachedOrNewBitsGetter.releaseBitSet(pooled);
++            assertThrows(IllegalArgumentException.class, () -> CachedOrNewBitsGetter.getCachedOrNewBitSet(-1));
++            return null;
++        });
++        Thread thread = new Thread(task, "bitset-pool-test");
++        thread.start();
++        task.get();
++    }
++
++    @Test
++    void duplicateReleaseCannotCreateAliasedLeases() throws Exception {
++        FutureTask<Void> task = new FutureTask<>(() -> {
++            BitSet released = CachedOrNewBitsGetter.getCachedOrNewBitSet(64);
++            CachedOrNewBitsGetter.releaseBitSet(released);
++            CachedOrNewBitsGetter.releaseBitSet(released);
++
++            BitSet first = CachedOrNewBitsGetter.getCachedOrNewBitSet(64);
++            BitSet second = CachedOrNewBitsGetter.getCachedOrNewBitSet(64);
++            assertNotSame(first, second);
++
++            CachedOrNewBitsGetter.releaseBitSet(first);
++            CachedOrNewBitsGetter.releaseBitSet(second);
++            return null;
++        });
++        Thread thread = new Thread(task, "bitset-pool-duplicate-release-test");
++        thread.start();
++        task.get();
++    }
++}

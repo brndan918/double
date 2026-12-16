@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Tue, 16 Dec 2026 16:32:08 +0800
+Subject: [PATCH] Double: bounded trees loot depth POI cleanup knockback sync
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/level/levelgen/feature/trunkplacers/TrunkPlacer.java b/net/minecraft/world/level/levelgen/feature/trunkplacers/TrunkPlacer.java
+index 7dca948..93b1fdb 100644
+--- a/net/minecraft/world/level/levelgen/feature/trunkplacers/TrunkPlacer.java
++++ b/net/minecraft/world/level/levelgen/feature/trunkplacers/TrunkPlacer.java
+@@ -55,9 +55,9 @@ public abstract class TrunkPlacer {
+         return this.baseHeight;
+     }
+ 
+     public int getTreeHeight(final RandomSource random) {
+-        return this.baseHeight + random.nextInt(this.heightRandA + 1) + random.nextInt(this.heightRandB + 1);
++        return Math.min(MAX_HEIGHT, this.baseHeight + random.nextInt(this.heightRandA + 1) + random.nextInt(this.heightRandB + 1));
+     }
+ 
+     protected static void placeBelowTrunkBlock(
+         final WorldGenLevel level,
+diff --git a/net/minecraft/world/level/levelgen/feature/FallenTreeFeature.java b/net/minecraft/world/level/levelgen/feature/FallenTreeFeature.java
+index def9d8c..365bc77 100644
+--- a/net/minecraft/world/level/levelgen/feature/FallenTreeFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/FallenTreeFeature.java
+@@ -17,8 +17,9 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.feature.configurations.FallenTreeConfiguration;
+ import net.minecraft.world.level.levelgen.feature.treedecorators.TreeDecorator;
+ 
+ public class FallenTreeFeature extends Feature<FallenTreeConfiguration> {
++    private static final int ABSOLUTE_MAX_FALLEN_LOG_LENGTH = 128;
+     private static final int STUMP_HEIGHT = 1;
+     private static final int STUMP_HEIGHT_PLUS_EMPTY_SPACE = 2;
+     private static final int FALLEN_LOG_MAX_FALL_HEIGHT_TO_GROUND = 5;
+     private static final int FALLEN_LOG_MAX_GROUND_GAP = 2;
+@@ -36,9 +37,9 @@ public class FallenTreeFeature extends Feature<FallenTreeConfiguration> {
+ 
+     private void placeFallenTree(final FallenTreeConfiguration config, final BlockPos origin, final WorldGenLevel level, final RandomSource random) {
+         this.placeStump(config, level, random, origin.mutable());
+         Direction direction = Direction.Plane.HORIZONTAL.getRandomDirection(random);
+-        int logLength = config.logLength.sample(random) - 2;
++        int logLength = Math.max(0, Math.min(ABSOLUTE_MAX_FALLEN_LOG_LENGTH, config.logLength.sample(random) - 2));
+         BlockPos.MutableBlockPos logStartPos = origin.relative(direction, 2 + random.nextInt(2)).mutable();
+         this.setGroundHeightForFallenLogStartPos(level, logStartPos);
+         if (this.canPlaceEntireFallenLog(level, logLength, logStartPos, direction)) {
+             this.placeFallenLog(config, level, random, logLength, logStartPos, direction);
+diff --git a/net/minecraft/world/level/storage/loot/LootContext.java b/net/minecraft/world/level/storage/loot/LootContext.java
+index 642a407..6bf1d75 100644
+--- a/net/minecraft/world/level/storage/loot/LootContext.java
++++ b/net/minecraft/world/level/storage/loot/LootContext.java
+@@ -20,12 +20,14 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ import org.jspecify.annotations.Nullable;
+ 
+ public class LootContext {
++    public static final int ABSOLUTE_MAX_LOOT_DEPTH = 64;
+     private final LootParams params;
+     private final RandomSource random;
+     private final HolderGetter.Provider lootDataResolver;
+     private final Set<LootContext.VisitedEntry<?>> visitedElements = Sets.newLinkedHashSet();
++    private int lootDepth;
+ 
+     private LootContext(final LootParams params, final RandomSource random, final HolderGetter.Provider lootDataResolver) {
+         this.params = params;
+         this.random = random;
+@@ -52,13 +54,22 @@ public class LootContext {
+         return this.visitedElements.contains(element);
+     }
+ 
+     public boolean pushVisitedElement(final LootContext.VisitedEntry<?> element) {
+-        return this.visitedElements.add(element);
++        if (this.lootDepth >= ABSOLUTE_MAX_LOOT_DEPTH) {
++            return false;
++        }
++        if (!this.visitedElements.add(element)) {
++            return false;
++        }
++        this.lootDepth++;
++        return true;
+     }
+ 
+     public void popVisitedElement(final LootContext.VisitedEntry<?> element) {
+-        this.visitedElements.remove(element);
++        if (this.visitedElements.remove(element)) {
++            this.lootDepth = Math.max(0, this.lootDepth - 1);
++        }
+     }
+ 
+     public HolderGetter.Provider getResolver() {
+         return this.lootDataResolver;
+diff --git a/net/minecraft/world/entity/ai/village/poi/PoiSection.java b/net/minecraft/world/entity/ai/village/poi/PoiSection.java
+index c708f45..e6e49fe 100644
+--- a/net/minecraft/world/entity/ai/village/poi/PoiSection.java
++++ b/net/minecraft/world/entity/ai/village/poi/PoiSection.java
+@@ -85,8 +85,15 @@ public class PoiSection implements ca.spottedleaf.moonrise.patches.chunk_system.
+                 return false;
+             }
+ 
+             Util.logAndPauseIfInIde("POI data mismatch: already registered at " + blockPos);
++            Set<PoiRecord> oldTypeRecords = this.byType.get(oldRecord.getPoiType());
++            if (oldTypeRecords != null) {
++                oldTypeRecords.remove(oldRecord);
++                if (oldTypeRecords.isEmpty()) {
++                    this.byType.remove(oldRecord.getPoiType());
++                }
++            }
+         }
+ 
+         this.records.put(key, record);
+         this.byType.computeIfAbsent(poiType, k -> Sets.newHashSet()).add(record);
+@@ -97,9 +104,15 @@ public class PoiSection implements ca.spottedleaf.moonrise.patches.chunk_system.
+         PoiRecord poiRecord = this.records.remove(SectionPos.sectionRelativePos(pos));
+         if (poiRecord == null) {
+             LOGGER.error("POI data mismatch: never registered at {}", pos);
+         } else {
+-            this.byType.get(poiRecord.getPoiType()).remove(poiRecord);
++            Set<PoiRecord> typeRecords = this.byType.get(poiRecord.getPoiType());
++            if (typeRecords != null) {
++                typeRecords.remove(poiRecord);
++                if (typeRecords.isEmpty()) {
++                    this.byType.remove(poiRecord.getPoiType());
++                }
++            }
+             LOGGER.debug("Removed POI of type {} @ {}", LogUtils.defer(poiRecord::getPoiType), LogUtils.defer(poiRecord::getPos));
+             this.setDirty.run();
+         }
+     }
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 97410fd..7103864 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -2181,9 +2186,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+                 return;
+             }
+ 
+             this.needsSync = true;
+-            this.setDeltaMovement(deltaMovement.add(event.getKnockback().getX(), event.getKnockback().getY(), event.getKnockback().getZ()));
++            final org.bukkit.util.Vector finalKnockback = event.getKnockback();
++            if (Double.isFinite(finalKnockback.getX()) && Double.isFinite(finalKnockback.getY()) && Double.isFinite(finalKnockback.getZ())) {
++                this.setDeltaMovement(deltaMovement.add(finalKnockback.getX(), finalKnockback.getY(), finalKnockback.getZ()));
++            }
+             // Paper end - knockback events
+         }
+     }
+ 

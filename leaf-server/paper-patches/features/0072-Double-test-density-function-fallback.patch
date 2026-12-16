@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Wed, 11 Nov 2026 23:50:00 +0800
+Subject: [PATCH] Double: test density function compilation fallback
+
+---
+diff --git a/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionFallbackTest.java b/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionFallbackTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..06af68fed17e26dd8a4c4384af2dd725ecbd919c
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/level/levelgen/RandomStateDensityFunctionFallbackTest.java
+@@ -0,0 +1,90 @@
++package net.minecraft.world.level.levelgen;
++
++import net.minecraft.world.level.biome.Climate;
++import org.bukkit.support.environment.LeafTest;
++import org.dreeam.leaf.config.modules.opt.DensityFunctionCompiler;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertNotSame;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@LeafTest
++class RandomStateDensityFunctionFallbackTest {
++
++    @Test
++    void runtimeExceptionRestoresUncompiledRouterState() {
++        assertFallback(new IllegalStateException("injected compilation failure"));
++    }
++
++    @Test
++    void linkageErrorRestoresUncompiledRouterState() {
++        assertFallback(new LinkageError("injected compilation failure"));
++    }
++
++    @Test
++    void returnsCompiledRouterAndSamplerAfterCompilationSucceeds() {
++        NoiseRouter router = newRouter();
++        DensityFunction previousFinalFinalDensity = DensityFunctions.constant(42.0);
++        router.c2me$setFinalFinalDensity(previousFinalFinalDensity);
++        Climate.Sampler sampler = Climate.empty();
++        NoiseRouter compiledRouter = newRouter();
++        Climate.Sampler compiledSampler = Climate.empty();
++        DensityFunctionCompiler.CompilationStats before = DensityFunctionCompiler.compilationStats();
++
++        RandomState.DensityFunctionCompilationAttempt attempt = RandomState.compileOrFallback(
++            router,
++            sampler,
++            finalFinalDensity -> {
++                assertSame(finalFinalDensity, router.c2me$getFinalFinalDensity());
++                return new RandomState.DensityFunctionCompilation(compiledRouter, compiledSampler);
++            }
++        );
++
++        assertTrue(attempt.succeeded());
++        assertSame(compiledRouter, attempt.compilation().router());
++        assertSame(compiledSampler, attempt.compilation().sampler());
++        assertNotSame(previousFinalFinalDensity, router.c2me$getFinalFinalDensity());
++        DensityFunctionCompiler.CompilationStats after = DensityFunctionCompiler.compilationStats();
++        assertEquals(before.successes() + 1, after.successes());
++        assertEquals(before.failures(), after.failures());
++        assertEquals(before.fallbacks(), after.fallbacks());
++    }
++
++    private static void assertFallback(final Throwable failure) {
++        NoiseRouter router = newRouter();
++        DensityFunction previousFinalFinalDensity = DensityFunctions.constant(42.0);
++        router.c2me$setFinalFinalDensity(previousFinalFinalDensity);
++        Climate.Sampler sampler = Climate.empty();
++        DensityFunctionCompiler.CompilationStats before = DensityFunctionCompiler.compilationStats();
++
++        RandomState.DensityFunctionCompilationAttempt attempt = RandomState.compileOrFallback(
++            router,
++            sampler,
++            finalFinalDensity -> {
++                assertNotNull(finalFinalDensity);
++                if (failure instanceof RuntimeException runtimeException) {
++                    throw runtimeException;
++                }
++                throw (LinkageError)failure;
++            }
++        );
++
++        assertFalse(attempt.succeeded());
++        assertSame(router, attempt.compilation().router());
++        assertSame(sampler, attempt.compilation().sampler());
++        assertSame(previousFinalFinalDensity, router.c2me$getFinalFinalDensity());
++        DensityFunctionCompiler.CompilationStats after = DensityFunctionCompiler.compilationStats();
++        assertEquals(before.successes(), after.successes());
++        assertEquals(before.failures() + 1, after.failures());
++        assertEquals(before.fallbacks() + 1, after.fallbacks());
++    }
++
++    private static NoiseRouter newRouter() {
++        DensityFunction zero = DensityFunctions.zero();
++        return new NoiseRouter(zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero);
++    }
++}

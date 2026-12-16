@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Tue, 10 Nov 2026 23:10:00 +0800
+Subject: [PATCH] Double: preserve special shapeless ingredient matching
+
+Keep the vanilla greedy matcher for ordinary ingredients, but route recipes
+with predicate or exact ingredients through Paper's general matcher.
+
+diff --git a/net/minecraft/world/item/crafting/ShapelessRecipe.java b/net/minecraft/world/item/crafting/ShapelessRecipe.java
+index e8b9e5f49e498c8ba059cdb4a25f6273668e2c72..cdb87765035a777811141001eda47542a00a6dac 100644
+--- a/net/minecraft/world/item/crafting/ShapelessRecipe.java
++++ b/net/minecraft/world/item/crafting/ShapelessRecipe.java
+@@ -38,7 +38,7 @@ public class ShapelessRecipe extends NormalCraftingRecipe {
+     public static final RecipeSerializer<ShapelessRecipe> SERIALIZER = new RecipeSerializer<>(MAP_CODEC, STREAM_CODEC);
+     private final ItemStackTemplate result;
+     private final List<Ingredient> ingredients;
+-    private final boolean isBukkit; // Gale - Airplane - simpler ShapelessRecipe comparison for vanilla
++    private final boolean useGeneralMatcher; // Gale - Airplane - simpler ShapelessRecipe comparison for vanilla
+ 
+     public ShapelessRecipe(
+         final Recipe.CommonInfo commonInfo, final CraftingRecipe.CraftingBookInfo bookInfo, final ItemStackTemplate result, final List<Ingredient> ingredients
+@@ -47,13 +47,23 @@ public class ShapelessRecipe extends NormalCraftingRecipe {
+         this(commonInfo, bookInfo, result, ingredients, false);
+     }
+     public ShapelessRecipe(final Recipe.CommonInfo commonInfo, final CraftingRecipe.CraftingBookInfo bookInfo, final ItemStackTemplate result, final List<Ingredient> ingredients, boolean isBukkit) {
+-        this.isBukkit = isBukkit;
++        this.useGeneralMatcher = isBukkit || hasSpecialIngredients(ingredients);
+         // Gale end - Airplane - simpler ShapelessRecipe comparison for vanilla
+         super(commonInfo, bookInfo);
+         this.result = result;
+         this.ingredients = ingredients;
+     }
+ 
++    private static boolean hasSpecialIngredients(final List<Ingredient> ingredients) {
++        for (Ingredient ingredient : ingredients) {
++            if (ingredient.stackPredicate != null || ingredient.isExact() || ingredient.predicate != null) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
+     // CraftBukkit start
+     @Override
+     public org.bukkit.inventory.ShapelessRecipe toBukkitRecipe(org.bukkit.NamespacedKey id) {
+@@ -82,7 +92,7 @@ public class ShapelessRecipe extends NormalCraftingRecipe {
+     @Override
+     public boolean matches(final CraftingInput input, final Level level) {
+         // Gale start - Airplane - simpler ShapelessRecipe comparison for vanilla
+-        if (!this.isBukkit) {
++        if (!this.useGeneralMatcher) {
+             List<Ingredient> ingredients = com.google.common.collect.Lists.newArrayList(this.ingredients.toArray(new Ingredient[0]));
+ 
+             inventory:

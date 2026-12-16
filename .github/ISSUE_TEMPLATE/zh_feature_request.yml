@@ -1,0 +1,16 @@
+name: CN | 功能建议
+description: 为 Double 提出功能建议
+type: "Feature"
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Double 目前是实验性开发项目。请说明此建议要解决的问题，以及对服务器行为或兼容性的影响。
+
+  - type: textarea
+    attributes:
+      label: 你想加入什么功能？
+      description: 用几句话尽可能清晰，详细的描述你所需要的功能或者建议。
+    validations:
+      required: true

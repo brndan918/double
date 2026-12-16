@@ -1,0 +1,300 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Tue, 10 Nov 2026 22:39:59 +0800
+Subject: [PATCH] Double: add core optimization regression tests
+
+
+diff --git a/src/test/java/net/minecraft/core/component/PatchedDataComponentMapTest.java b/src/test/java/net/minecraft/core/component/PatchedDataComponentMapTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b687cccc28511b506f66a7c27969a2676fd4a19
+--- /dev/null
++++ b/src/test/java/net/minecraft/core/component/PatchedDataComponentMapTest.java
+@@ -0,0 +1,221 @@
++package net.minecraft.core.component;
++
++import java.lang.reflect.Field;
++import java.util.IdentityHashMap;
++import java.util.Map;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNotSame;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@LeafTest
++class PatchedDataComponentMapTest {
++
++    @Test
++    void emptyPatchMapsAreSharedAndOwnedPatchesAreReused() throws ReflectiveOperationException {
++        Field patchField = PatchedDataComponentMap.class.getDeclaredField("patch");
++        patchField.setAccessible(true);
++
++        PatchedDataComponentMap first = new PatchedDataComponentMap(DataComponentMap.EMPTY);
++        PatchedDataComponentMap second = new PatchedDataComponentMap(DataComponentMap.EMPTY);
++        assertSame(patchField.get(first), patchField.get(second));
++
++        first.set(DataComponents.DAMAGE, 4);
++        assertNotSame(patchField.get(first), patchField.get(second));
++        assertEquals(4, first.get(DataComponents.DAMAGE));
++        assertNull(second.get(DataComponents.DAMAGE));
++
++        first.remove(DataComponents.DAMAGE);
++        Object firstEmptyPatch = patchField.get(first);
++        assertNotSame(firstEmptyPatch, patchField.get(second));
++        first.set(DataComponents.DAMAGE, 5);
++        assertSame(firstEmptyPatch, patchField.get(first));
++        assertEquals(5, first.get(DataComponents.DAMAGE));
++        first.clearPatch();
++        assertSame(patchField.get(first), patchField.get(second));
++    }
++
++    @Test
++    void clearAndRestorePreservePrototypeComponentsAndStackSize() {
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.MAX_STACK_SIZE, 64)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++        components.set(DataComponents.DAMAGE, 9);
++        DataComponentPatch snapshot = components.asPatch();
++        PatchedDataComponentMap copy = components.copy();
++
++        components.clearPatch();
++        assertNull(components.get(DataComponents.DAMAGE));
++        assertEquals(64, components.get(DataComponents.MAX_STACK_SIZE));
++        assertEquals(64, components.getMaxStackSize());
++        assertEquals(9, copy.get(DataComponents.DAMAGE));
++
++        components.restorePatch(snapshot);
++        assertEquals(9, components.get(DataComponents.DAMAGE));
++        components.remove(DataComponents.DAMAGE);
++        assertNull(components.get(DataComponents.DAMAGE));
++        assertEquals(64, components.getMaxStackSize());
++    }
++
++    @Test
++    void settingPrototypeValueKeepsAnOwnedEmptyPatchForReuse() throws ReflectiveOperationException {
++        Field patchField = PatchedDataComponentMap.class.getDeclaredField("patch");
++        patchField.setAccessible(true);
++
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.DAMAGE, 1)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++        PatchedDataComponentMap empty = new PatchedDataComponentMap(prototype);
++
++        components.set(DataComponents.DAMAGE, 4);
++        assertEquals(4, components.get(DataComponents.DAMAGE));
++        components.set(DataComponents.DAMAGE, 1);
++
++        assertEquals(1, components.get(DataComponents.DAMAGE));
++        Object emptyOwnedPatch = patchField.get(components);
++        assertNotSame(patchField.get(empty), emptyOwnedPatch);
++        components.set(DataComponents.DAMAGE, 4);
++        assertSame(emptyOwnedPatch, patchField.get(components));
++        components.set(DataComponents.DAMAGE, 1);
++        components.clearPatch();
++        assertSame(patchField.get(empty), patchField.get(components));
++    }
++
++    @Test
++    void removingPrototypeValueMasksItWithoutChangingCopies() {
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.DAMAGE, 1)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++        PatchedDataComponentMap copy = components.copy();
++
++        assertEquals(1, components.remove(DataComponents.DAMAGE));
++
++        assertNull(components.get(DataComponents.DAMAGE));
++        assertFalse(components.keySet().contains(DataComponents.DAMAGE));
++        assertEquals(1, copy.get(DataComponents.DAMAGE));
++        assertEquals(1, prototype.get(DataComponents.DAMAGE));
++    }
++
++    @Test
++    void applyingAndRevertingPatchPreservesSnapshotAndCanonicalizesEmptyMap() throws ReflectiveOperationException {
++        Field patchField = PatchedDataComponentMap.class.getDeclaredField("patch");
++        patchField.setAccessible(true);
++
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.DAMAGE, 1)
++            .set(DataComponents.MAX_STACK_SIZE, 64)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++        DataComponentPatch emptySnapshot = components.asPatch();
++        PatchedDataComponentMap empty = new PatchedDataComponentMap(prototype);
++
++        components.applyPatch(
++            DataComponentPatch.builder()
++                .set(DataComponents.DAMAGE, 4)
++                .remove(DataComponents.MAX_STACK_SIZE)
++                .build()
++        );
++        assertEquals(4, components.get(DataComponents.DAMAGE));
++        assertNull(components.get(DataComponents.MAX_STACK_SIZE));
++        assertEquals(1, emptySnapshot.get(prototype, DataComponents.DAMAGE));
++
++        components.applyPatch(
++            DataComponentPatch.builder()
++                .set(DataComponents.DAMAGE, 1)
++                .set(DataComponents.MAX_STACK_SIZE, 64)
++                .build()
++        );
++
++        assertEquals(1, components.get(DataComponents.DAMAGE));
++        assertEquals(64, components.getMaxStackSize());
++        assertSame(patchField.get(empty), patchField.get(components));
++    }
++
++    @Test
++    void restoringEmptyPatchCanonicalizesAndRemainsWritable() throws ReflectiveOperationException {
++        Field patchField = PatchedDataComponentMap.class.getDeclaredField("patch");
++        patchField.setAccessible(true);
++
++        PatchedDataComponentMap components = new PatchedDataComponentMap(DataComponentMap.EMPTY);
++        PatchedDataComponentMap empty = new PatchedDataComponentMap(DataComponentMap.EMPTY);
++        components.set(DataComponents.DAMAGE, 4);
++        components.restorePatch(DataComponentPatch.EMPTY);
++
++        assertSame(patchField.get(empty), patchField.get(components));
++        components.set(DataComponents.DAMAGE, 9);
++        assertEquals(9, components.get(DataComponents.DAMAGE));
++        assertNull(empty.get(DataComponents.DAMAGE));
++    }
++
++    @Test
++    void immutableMapUsesPrototypeWhenEmptyAndIsolatesNonEmptySnapshots() {
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.DAMAGE, 1)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++
++        assertSame(prototype, components.toImmutableMap());
++
++        components.set(DataComponents.DAMAGE, 4);
++        DataComponentMap snapshot = components.toImmutableMap();
++        components.set(DataComponents.DAMAGE, 9);
++
++        assertTrue(snapshot instanceof PatchedDataComponentMap);
++        assertEquals(4, snapshot.get(DataComponents.DAMAGE));
++        assertEquals(9, components.get(DataComponents.DAMAGE));
++    }
++
++    @Test
++    void keySetSizeAndIterationReflectOverridesAndRemovals() {
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.DAMAGE, 1)
++            .set(DataComponents.MAX_STACK_SIZE, 64)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++        components.set(DataComponents.DAMAGE, 4);
++        components.remove(DataComponents.MAX_STACK_SIZE);
++        components.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
++
++        assertEquals(2, components.size());
++        assertEquals(components.size(), components.keySet().size());
++        assertTrue(components.keySet().contains(DataComponents.DAMAGE));
++        assertTrue(components.keySet().contains(DataComponents.ENCHANTMENT_GLINT_OVERRIDE));
++        assertFalse(components.keySet().contains(DataComponents.MAX_STACK_SIZE));
++
++        Map<DataComponentType<?>, Object> values = new IdentityHashMap<>();
++        components.forEach(component -> values.put(component.type(), component.value()));
++        assertEquals(2, values.size());
++        assertEquals(4, values.get(DataComponents.DAMAGE));
++        assertEquals(true, values.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE));
++        assertFalse(values.containsKey(DataComponents.MAX_STACK_SIZE));
++    }
++
++    @Test
++    void patchSnapshotAndReconstructionPreserveComponentValues() {
++        DataComponentMap prototype = DataComponentMap.builder()
++            .set(DataComponents.DAMAGE, 1)
++            .set(DataComponents.MAX_STACK_SIZE, 64)
++            .build();
++        PatchedDataComponentMap components = new PatchedDataComponentMap(prototype);
++        components.set(DataComponents.DAMAGE, 4);
++        components.remove(DataComponents.MAX_STACK_SIZE);
++
++        DataComponentPatch snapshot = components.asPatch();
++        PatchedDataComponentMap reconstructed = PatchedDataComponentMap.fromPatch(prototype, snapshot);
++
++        assertEquals(4, snapshot.get(prototype, DataComponents.DAMAGE));
++        assertNull(snapshot.get(prototype, DataComponents.MAX_STACK_SIZE));
++        assertEquals(4, reconstructed.get(DataComponents.DAMAGE));
++        assertNull(reconstructed.get(DataComponents.MAX_STACK_SIZE));
++        assertEquals(1, reconstructed.size());
++        assertEquals(components.keySet(), reconstructed.keySet());
++    }
++}
+diff --git a/src/test/java/net/minecraft/world/level/block/state/BlockStateFaceSupportCacheTest.java b/src/test/java/net/minecraft/world/level/block/state/BlockStateFaceSupportCacheTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d39c7aa8bd07b32aa8b068b220097aa2ceb6dde
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/level/block/state/BlockStateFaceSupportCacheTest.java
+@@ -0,0 +1,61 @@
++package net.minecraft.world.level.block.state;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.world.level.EmptyBlockGetter;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.SupportType;
++import net.minecraft.world.phys.shapes.VoxelShape;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.fail;
++
++@LeafTest
++class BlockStateFaceSupportCacheTest {
++
++    @Test
++    void packedFaceSupportMatchesShapeEvaluationForEveryVanillaState() {
++        Direction[] directions = Direction.values();
++        SupportType[] supportTypes = SupportType.values();
++
++        for (Block block : BuiltInRegistries.BLOCK) {
++            for (BlockState state : block.getStateDefinition().getPossibleStates()) {
++                for (Direction direction : directions) {
++                    for (SupportType supportType : supportTypes) {
++                        boolean expected = supportType.isSupporting(state, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, direction);
++                        boolean cached = state.isFaceSturdy(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, direction, supportType);
++                        if (expected != cached) {
++                            fail("Face support mismatch for " + state + ", direction " + direction + ", support " + supportType);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    @Test
++    void cachedCollisionPropertiesMatchShapeEvaluationForEveryVanillaState() {
++        for (Block block : BuiltInRegistries.BLOCK) {
++            for (BlockState state : block.getStateDefinition().getPossibleStates()) {
++                VoxelShape collisionShape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
++                boolean expectedFullBlock = Block.isShapeFullBlock(collisionShape);
++                if (state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) != expectedFullBlock) {
++                    fail("Full-block collision cache mismatch for " + state);
++                }
++
++                boolean expectedLargeShape = block.hasDynamicShape();
++                for (Direction.Axis axis : Direction.Axis.values()) {
++                    if (collisionShape.min(axis) < 0.0 || collisionShape.max(axis) > 1.0) {
++                        expectedLargeShape = true;
++                        break;
++                    }
++                }
++                if (state.hasLargeCollisionShape() != expectedLargeShape) {
++                    fail("Large collision shape cache mismatch for " + state);
++                }
++            }
++        }
++    }
++}

@@ -1,0 +1,282 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 20:47:10 +0800
+Subject: [PATCH] Double: harden resource exhaustion and data validation
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 97410fd..18a1958 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -447,8 +447,13 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     }
+ 
+     @Override
+     public void baseTick() {
++        // Leaf start - clear stale damage source references
++        if (this.lastDamageSource != null && this.level().getGameTime() - this.lastDamageStamp > 40L) {
++            this.lastDamageSource = null;
++        }
++        // Leaf end - clear stale damage source references
+         this.oAttackAnim = this.attackAnim;
+         if (this.firstTick) {
+             this.getSleepingPos().ifPresent(this::setPosToBed);
+         }
+diff --git a/net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator.java b/net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator.java
+index 3becc76..1522d43 100644
+--- a/net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator.java
++++ b/net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator.java
+@@ -24,8 +24,17 @@ public record BinomialDistributionGenerator(NumberProvider n, NumberProvider p)
+     @Override
+     public int getInt(final LootContext context) {
+         int n = this.n.getInt(context);
+         float p = this.p.getFloat(context);
++        if (n <= 0) {
++            return 0;
++        }
++        if (p <= 0.0F) {
++            return 0;
++        }
++        if (p >= 1.0F) {
++            return n;
++        }
+         RandomSource random = context.getRandom();
+         int result = 0;
+ 
+         for (int i = 0; i < n; i++) {
+diff --git a/net/minecraft/world/level/storage/loot/functions/ApplyBonusCount.java b/net/minecraft/world/level/storage/loot/functions/ApplyBonusCount.java
+index 979d744..1a96d6d 100644
+--- a/net/minecraft/world/level/storage/loot/functions/ApplyBonusCount.java
++++ b/net/minecraft/world/level/storage/loot/functions/ApplyBonusCount.java
+@@ -102,11 +102,25 @@ public class ApplyBonusCount extends LootItemConditionalFunction {
+         );
+ 
+         @Override
+         public int calculateNewCount(final RandomSource random, int count, final int level) {
+-            for (int i = 0; i < level + this.extraRounds; i++) {
++            if (this.probability <= 0.0F) {
++                return count;
++            }
++            final int totalRounds;
++            if (level >= 0 && this.extraRounds >= 0 && level <= 1_000_000 - this.extraRounds) {
++                totalRounds = level + this.extraRounds;
++            } else {
++                totalRounds = 1_000_000;
++            }
++            if (this.probability >= 1.0F) {
++                return (int) Math.min(Integer.MAX_VALUE, (long) count + totalRounds);
++            }
++            for (int i = 0; i < totalRounds; i++) {
+                 if (random.nextFloat() < this.probability) {
+-                    count++;
++                    if (count < Integer.MAX_VALUE) {
++                        count++;
++                    }
+                 }
+             }
+ 
+             return count;
+diff --git a/net/minecraft/world/item/enchantment/effects/PlaySoundEffect.java b/net/minecraft/world/item/enchantment/effects/PlaySoundEffect.java
+index a96c1ee..2d03148 100644
+--- a/net/minecraft/world/item/enchantment/effects/PlaySoundEffect.java
++++ b/net/minecraft/world/item/enchantment/effects/PlaySoundEffect.java
+@@ -28,8 +28,11 @@ public record PlaySoundEffect(List<Holder<SoundEvent>> soundEvents, FloatProvide
+     );
+ 
+     @Override
+     public void apply(final ServerLevel serverLevel, final int enchantmentLevel, final EnchantedItemInUse item, final Entity entity, final Vec3 position) {
++        if (this.soundEvents.isEmpty()) {
++            return;
++        }
+         if (!entity.isSilent()) {
+             RandomSource random = entity.getRandom();
+             int index = Mth.clamp(enchantmentLevel - 1, 0, this.soundEvents.size() - 1);
+             serverLevel.playSound(
+diff --git a/net/minecraft/world/level/levelgen/feature/BlockColumnFeature.java b/net/minecraft/world/level/levelgen/feature/BlockColumnFeature.java
+index c5a1b6b..f9a6a44 100644
+--- a/net/minecraft/world/level/levelgen/feature/BlockColumnFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/BlockColumnFeature.java
+@@ -7,8 +7,10 @@ import net.minecraft.world.level.WorldGenLevel;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.levelgen.feature.configurations.BlockColumnConfiguration;
+ 
+ public class BlockColumnFeature extends Feature<BlockColumnConfiguration> {
++    private static final int ABSOLUTE_MAX_COLUMN_HEIGHT = 4096;
++
+     public BlockColumnFeature(final Codec<BlockColumnConfiguration> codec) {
+         super(codec);
+     }
+ 
+@@ -21,10 +23,16 @@ public class BlockColumnFeature extends Feature<BlockColumnConfiguration> {
+         int[] layerHeights = new int[layerCount];
+         int totalHeight = 0;
+ 
+         for (int i = 0; i < layerCount; i++) {
+-            layerHeights[i] = config.layers().get(i).height().sample(random);
+-            totalHeight += layerHeights[i];
++            int layerHeight = Math.max(0, config.layers().get(i).height().sample(random));
++            if (layerHeight > ABSOLUTE_MAX_COLUMN_HEIGHT - totalHeight) {
++                layerHeights[i] = ABSOLUTE_MAX_COLUMN_HEIGHT - totalHeight;
++                totalHeight = ABSOLUTE_MAX_COLUMN_HEIGHT;
++                break;
++            }
++            layerHeights[i] = layerHeight;
++            totalHeight += layerHeight;
+         }
+ 
+         if (totalHeight == 0) {
+             return false;
+diff --git a/net/minecraft/world/item/trading/TradeSet.java b/net/minecraft/world/item/trading/TradeSet.java
+index 44444f6..83625e6 100644
+--- a/net/minecraft/world/item/trading/TradeSet.java
++++ b/net/minecraft/world/item/trading/TradeSet.java
+@@ -39,9 +39,17 @@ public class TradeSet {
+         return this.trades;
+     }
+ 
+     public int calculateNumberOfTrades(final LootContext lootContext) {
+-        return this.amount.getInt(lootContext);
++        int amount = this.amount.getInt(lootContext);
++        if (amount <= 0) {
++            return 0;
++        }
++        int boundedAmount = Math.min(amount, 1024);
++        if (!this.allowDuplicates) {
++            boundedAmount = Math.min(boundedAmount, this.trades.size());
++        }
++        return boundedAmount;
+     }
+ 
+     public boolean allowDuplicates() {
+         return this.allowDuplicates;
+diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
+index a87f4b0..cf08c75 100644
+--- a/net/minecraft/world/entity/npc/villager/Villager.java
++++ b/net/minecraft/world/entity/npc/villager/Villager.java
+@@ -542,9 +542,9 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+         }
+ 
+         this.resendOffersToTradingPlayer();
+         this.lastRestockGameTime = this.level().getGameTime();
+-        this.numberOfRestocksToday++;
++        this.numberOfRestocksToday = Math.min(2, Math.max(0, this.numberOfRestocksToday) + 1);
+     }
+ 
+     private void resendOffersToTradingPlayer() {
+         MerchantOffers offers = this.getOffers();
+@@ -571,9 +571,12 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+         return false;
+     }
+ 
+     private boolean allowedToRestock() {
+-        return this.numberOfRestocksToday == 0 || this.numberOfRestocksToday < 2 && this.level().getGameTime() > this.lastRestockGameTime + 2400L;
++        long gameTime = this.level().getGameTime();
++        long elapsed = gameTime >= this.lastRestockGameTime ? gameTime - this.lastRestockGameTime : 0L;
++        int restocksToday = Math.max(0, Math.min(2, this.numberOfRestocksToday));
++        return restocksToday == 0 || restocksToday < 2 && elapsed > 2400L;
+     }
+ 
+     public boolean shouldRestock(final ServerLevel level) {
+         long halfDayPassedTime = this.lastRestockGameTime + 12000L;
+@@ -595,9 +598,10 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+         return this.allowedToRestock() && this.needsToRestock();
+     }
+ 
+     private void catchUpDemand() {
+-        int missedUpdates = 2 - this.numberOfRestocksToday;
++        int restocksToday = Math.max(0, Math.min(2, this.numberOfRestocksToday));
++        int missedUpdates = 2 - restocksToday;
+         if (missedUpdates > 0) {
+             for (MerchantOffer offer : this.getOffers()) {
+                 // CraftBukkit start
+                 org.bukkit.event.entity.VillagerReplenishTradeEvent event = new org.bukkit.event.entity.VillagerReplenishTradeEvent((org.bukkit.entity.Villager) this.getBukkitEntity(), offer.asBukkit());
+@@ -686,14 +690,17 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+         this.gossips.clear();
+         input.read("Gossips", GossipContainer.CODEC).ifPresent(this.gossips::putAll);
+         this.villagerXp = input.getIntOr("Xp", 0);
+         this.lastRestockGameTime = input.getLongOr("LastRestock", 0L);
++        if (this.lastRestockGameTime > this.level().getGameTime()) {
++            this.lastRestockGameTime = this.level().getGameTime();
++        }
+         this.lastGossipDecayTime = input.getLongOr("LastGossipDecay", 0L);
+         if (this.level() instanceof ServerLevel) {
+             this.refreshBrain((ServerLevel)this.level());
+         }
+ 
+-        this.numberOfRestocksToday = input.getIntOr("RestocksToday", 0);
++        this.numberOfRestocksToday = Math.max(0, Math.min(2, input.getIntOr("RestocksToday", 0)));
+         this.assignProfessionWhenSpawned = input.getBooleanOr("AssignProfessionWhenSpawned", false);
+     }
+ 
+     @Override
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 73f2b55..8ce9aa9 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1715,9 +1715,9 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         }
+ 
+         this.server.spark.tickStart(); // Paper - spark
+         new com.destroystokyo.paper.event.server.ServerTickStartEvent(this.tickCount+1).callEvent(); // Paper - Server Tick Events
+-        this.tickCount++;
++        this.tickCount = this.tickCount == Integer.MAX_VALUE ? 0 : this.tickCount + 1;
+         this.tickRateManager.tick();
+         this.tickChildren(haveTime);
+         if (nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) {
+             this.lastServerStatus = nano;
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index 22021fd..98aaa99 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -309,9 +309,9 @@ public class ServerExplosion implements Explosion {
+         final Explosion.BlockInteraction blockInteraction
+     ) {
+         this.level = level;
+         this.source = source;
+-        this.radius = radius;
++        this.radius = Float.isFinite(radius) ? Math.max(0.0F, Math.min(256.0F, radius)) : 0.0F;
+         this.center = center;
+         this.fire = fire;
+         this.blockInteraction = blockInteraction;
+         this.damageSource = damageSource == null ? level.damageSources().explosion(this) : damageSource;
+diff --git a/net/minecraft/world/level/levelgen/feature/Feature.java b/net/minecraft/world/level/levelgen/feature/Feature.java
+index 4c5023d..735b15e 100644
+--- a/net/minecraft/world/level/levelgen/feature/Feature.java
++++ b/net/minecraft/world/level/levelgen/feature/Feature.java
+@@ -57,8 +57,10 @@ import net.minecraft.world.level.levelgen.feature.configurations.UnderwaterMagma
+ import net.minecraft.world.level.levelgen.feature.configurations.VegetationPatchConfiguration;
+ import net.minecraft.world.level.levelgen.feature.configurations.WeightedRandomFeatureConfiguration;
+ 
+ public abstract class Feature<FC extends FeatureConfiguration> {
++    private static final ThreadLocal<Integer> DOUBLE_FEATURE_DEPTH = ThreadLocal.withInitial(() -> 0);
++    private static final int ABSOLUTE_MAX_FEATURE_DEPTH = 64;
+     public static final Feature<NoneFeatureConfiguration> NO_OP = register("no_op", new NoOpFeature(NoneFeatureConfiguration.CODEC));
+     public static final Feature<TreeConfiguration> TREE = register("tree", new TreeFeature(TreeConfiguration.CODEC));
+     public static final Feature<FallenTreeConfiguration> FALLEN_TREE = register("fallen_tree", new FallenTreeFeature(FallenTreeConfiguration.CODEC));
+     public static final Feature<BlockPileConfiguration> BLOCK_PILE = register("block_pile", new BlockPileFeature(BlockPileConfiguration.CODEC));
+@@ -188,9 +190,23 @@ public abstract class Feature<FC extends FeatureConfiguration> {
+ 
+     public abstract boolean place(final FeaturePlaceContext<FC> context);
+ 
+     public boolean place(final FC config, final WorldGenLevel level, final ChunkGenerator chunkGenerator, final RandomSource random, final BlockPos origin) {
+-        return level.ensureCanWrite(origin) && this.place(new FeaturePlaceContext<>(Optional.empty(), level, chunkGenerator, random, origin, config));
++        if (!level.ensureCanWrite(origin)) {
++            return false;
++        }
++
++        int depth = DOUBLE_FEATURE_DEPTH.get();
++        if (depth >= ABSOLUTE_MAX_FEATURE_DEPTH) {
++            return false;
++        }
++
++        DOUBLE_FEATURE_DEPTH.set(depth + 1);
++        try {
++            return this.place(new FeaturePlaceContext<>(Optional.empty(), level, chunkGenerator, random, origin, config));
++        } finally {
++            DOUBLE_FEATURE_DEPTH.set(depth);
++        }
+     }
+ 
+     public static boolean checkNeighbors(final Function<BlockPos, BlockState> blockGetter, final BlockPos pos, final Predicate<BlockState> predicate) {
+         BlockPos.MutableBlockPos neighborPos = new BlockPos.MutableBlockPos();

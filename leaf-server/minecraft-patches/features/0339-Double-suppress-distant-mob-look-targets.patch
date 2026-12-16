@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Sat, 21 Nov 2026 21:13:40 +0800
+Subject: [PATCH] Double: suppress distant mob look targets
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 67b701368949f09c7c63c7e4315f1266074acf58..e5707e4c052c4181337a688d79d9f6e655e94c33 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -155,6 +155,9 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+     private int homeRadius = -1;
+     public boolean aware = true; // CraftBukkit
+     public int ticksSinceLastInteraction; // Purpur - Entity lifespan
++    private int leaf$lookSuppressionCheckedTick = Integer.MIN_VALUE; // Leaf - Distance-based look goal suppression
++    private int leaf$lookSuppressionCheckedDistance = Integer.MIN_VALUE; // Leaf - Distance-based look goal suppression
++    private boolean leaf$lookSuppressed; // Leaf - Distance-based look goal suppression
+     protected boolean willHaveAnotherBaby() { return false; } protected int getBreedingMinOffspring() { return 1; } protected int getBreedingMaxOffspring() { return 1; } // Purpur - Breedable mobs can have multiple babies
+ 
+     protected Mob(final EntityType<? extends Mob> type, final Level level) {
+@@ -217,6 +220,23 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+         return this.lookControl;
+     }
+ 
++    // Leaf start - Distance-based look goal suppression
++    public final boolean leaf$shouldSuppressLookGoals() {
++        final int maxDistance = org.dreeam.leaf.config.modules.opt.EntityGoal.suppressLookBeyondDistance;
++        if (maxDistance < 0) {
++            return false;
++        }
++
++        final int currentTick = net.minecraft.server.MinecraftServer.currentTick;
++        if (this.leaf$lookSuppressionCheckedTick != currentTick || this.leaf$lookSuppressionCheckedDistance != maxDistance) {
++            this.leaf$lookSuppressionCheckedTick = currentTick;
++            this.leaf$lookSuppressionCheckedDistance = maxDistance;
++            this.leaf$lookSuppressed = org.dreeam.leaf.world.LookGoalSuppression.shouldSuppress(this, maxDistance);
++        }
++        return this.leaf$lookSuppressed;
++    }
++    // Leaf end - Distance-based look goal suppression
++
+     // Paper start
+     @Override
+     public void inactiveTick() {
+diff --git a/net/minecraft/world/entity/ai/control/LookControl.java b/net/minecraft/world/entity/ai/control/LookControl.java
+index 54cf3fb5c05cf56cd739045bbd715fad2be81273..db1e377a5be8dc72ecc78b20ecdbc4b66df2b40e 100644
+--- a/net/minecraft/world/entity/ai/control/LookControl.java
++++ b/net/minecraft/world/entity/ai/control/LookControl.java
+@@ -36,6 +36,9 @@ public class LookControl implements Control {
+     }
+ 
+     public void setLookAt(final double x, final double y, final double z, final float yMaxRotSpeed, final float xMaxRotAngle) {
++        if (this.mob.leaf$shouldSuppressLookGoals()) { // Leaf - Distance-based look goal suppression
++            return;
++        }
+         this.wantedX = x;
+         this.wantedY = y;
+         this.wantedZ = z;
+@@ -45,6 +48,11 @@ public class LookControl implements Control {
+     }
+ 
+     public void tick() {
++        // Leaf start - Distance-based look goal suppression
++        if (this.lookAtCooldown > 0 && this.mob.leaf$shouldSuppressLookGoals()) {
++            this.lookAtCooldown = 0;
++        }
++        // Leaf end - Distance-based look goal suppression
+         if (this.resetXRotOnTick()) {
+             this.mob.setXRot(0.0F);
+         }
+diff --git a/net/minecraft/world/entity/ai/goal/LookAtPlayerGoal.java b/net/minecraft/world/entity/ai/goal/LookAtPlayerGoal.java
+index 00b2fc68e473a5be48f536477f94f6a0274df26d..9f4bb21158367441fa8a88e8cf89b3fe13a59ad2 100644
+--- a/net/minecraft/world/entity/ai/goal/LookAtPlayerGoal.java
++++ b/net/minecraft/world/entity/ai/goal/LookAtPlayerGoal.java
+@@ -53,6 +53,10 @@ public class LookAtPlayerGoal extends Goal {
+             return false;
+         }
+ 
++        if (this.mob.leaf$shouldSuppressLookGoals()) { // Leaf - Distance-based look goal suppression
++            return false;
++        }
++
+         if (this.mob.getTarget() != null) {
+             this.lookAt = this.mob.getTarget();
+         }
+@@ -78,7 +82,10 @@ public class LookAtPlayerGoal extends Goal {
+ 
+     @Override
+     public boolean canContinueToUse() {
+-        return this.lookAt.isAlive() && !(this.mob.distanceToSqr(this.lookAt) > this.lookDistance * this.lookDistance) && this.lookTime > 0;
++        return this.lookAt.isAlive()
++            && !(this.mob.distanceToSqr(this.lookAt) > this.lookDistance * this.lookDistance)
++            && this.lookTime > 0
++            && !this.mob.leaf$shouldSuppressLookGoals(); // Leaf - Distance-based look goal suppression
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/ai/goal/RandomLookAroundGoal.java b/net/minecraft/world/entity/ai/goal/RandomLookAroundGoal.java
+index b8551e9b79d898ab67419d4870e406e13d3789b3..aee907fdf93f9da4ac690ad09f208b2d63d60840 100644
+--- a/net/minecraft/world/entity/ai/goal/RandomLookAroundGoal.java
++++ b/net/minecraft/world/entity/ai/goal/RandomLookAroundGoal.java
+@@ -16,12 +16,12 @@ public class RandomLookAroundGoal extends Goal {
+ 
+     @Override
+     public boolean canUse() {
+-        return this.mob.getRandom().nextFloat() < 0.02F;
++        return this.mob.getRandom().nextFloat() < 0.02F && !this.mob.leaf$shouldSuppressLookGoals(); // Leaf - Distance-based look goal suppression
+     }
+ 
+     @Override
+     public boolean canContinueToUse() {
+-        return this.lookTime >= 0;
++        return this.lookTime >= 0 && !this.mob.leaf$shouldSuppressLookGoals(); // Leaf - Distance-based look goal suppression
+     }
+ 
+     @Override
+diff --git a/org/purpurmc/purpur/controller/LookControllerWASD.java b/org/purpurmc/purpur/controller/LookControllerWASD.java
+index 9b177a9a2b06eb238cd95ae3c6332bea3a24549b..225e9aa504d94e7cabb935e48fc9a76f7a0618e2 100644
+--- a/org/purpurmc/purpur/controller/LookControllerWASD.java
++++ b/org/purpurmc/purpur/controller/LookControllerWASD.java
+@@ -21,6 +21,11 @@ public class LookControllerWASD extends LookControl {
+     // tick
+     @Override
+     public void tick() {
++        // Leaf start - Distance-based look goal suppression
++        if (this.lookAtCooldown > 0 && this.entity.leaf$shouldSuppressLookGoals()) {
++            this.lookAtCooldown = 0;
++        }
++        // Leaf end - Distance-based look goal suppression
+         if (entity.getRider() != null && entity.isControllable()) {
+             purpurTick(entity.getRider());
+         } else {

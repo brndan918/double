@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Sat, 14 Nov 2026 13:00:00 +0800
+Subject: [PATCH] Double: add BitSet pool counter and diagnostics tests
+
+---
+diff --git a/src/test/java/org/dreeam/leaf/util/DoubleDiagnosticsTest.java b/src/test/java/org/dreeam/leaf/util/DoubleDiagnosticsTest.java
+new file mode 100644
+index 0000000..d6f3c82
+--- /dev/null
++++ b/src/test/java/org/dreeam/leaf/util/DoubleDiagnosticsTest.java
+@@ -0,0 +1,43 @@
++package org.dreeam.leaf.util;
++
++import org.bukkit.support.environment.LeafTest;
++import org.dreeam.leaf.config.modules.async.AsyncMobSpawning;
++import org.dreeam.leaf.config.modules.opt.DensityFunctionCompiler;
++import org.dreeam.leaf.config.modules.opt.DensityFunctionCompiler.CompilationStats;
++import org.dreeam.leaf.util.cache.CachedOrNewBitsGetter.PoolStats;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++@LeafTest
++class DoubleDiagnosticsTest {
++
++    @Test
++    void snapshotReflectsConfiguredFlags() {
++        DoubleDiagnostics.Snapshot snapshot = DoubleDiagnostics.snapshot();
++
++        assertEquals(AsyncMobSpawning.enabled, snapshot.asyncMobSpawningConfigured());
++        assertEquals(DensityFunctionCompiler.enabled, snapshot.densityFunctionCompilerConfigured());
++        assertEquals(DensityFunctionCompiler.compilationStats(), snapshot.densityFunctionCompilerStats());
++    }
++
++    @Test
++    void summaryUsesFixedKeysInStableOrder() {
++        DoubleDiagnostics.Snapshot snapshot = new DoubleDiagnostics.Snapshot(
++            false,
++            true,
++            new CompilationStats(5, 2, 2),
++            new PoolStats(1, 2, 3, 4, 5)
++        );
++
++        assertEquals(
++            "double-diagnostics async-mob-spawning=off density-function-compiler=on "
++                + "density-function-compiler.compile-successes=5 "
++                + "density-function-compiler.compile-failures=2 "
++                + "density-function-compiler.fallbacks=2 "
++                + "bitset-pool.hits=1 bitset-pool.misses=2 bitset-pool.bypasses=3 "
++                + "bitset-pool.dropped-releases=4 bitset-pool.duplicate-releases=5",
++            snapshot.toSummary()
++        );
++    }
++}
+diff --git a/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterStatsTest.java b/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterStatsTest.java
+new file mode 100644
+index 0000000..9660879
+--- /dev/null
++++ b/src/test/java/org/dreeam/leaf/util/cache/CachedOrNewBitsGetterStatsTest.java
+@@ -0,0 +1,51 @@
++package org.dreeam.leaf.util.cache;
++
++import java.util.BitSet;
++import java.util.concurrent.FutureTask;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertSame;
++
++@LeafTest
++class CachedOrNewBitsGetterStatsTest {
++
++    @Test
++    void countersTrackHitsMissesBypassesAndRejectedReleases() throws Exception {
++        // Counters are process-wide, so assert deltas. The body runs on a fresh thread, so its
++        // thread-local pool starts empty and every expected count below is deterministic.
++        FutureTask<Void> task = new FutureTask<>(() -> {
++            CachedOrNewBitsGetter.PoolStats before = CachedOrNewBitsGetter.poolStats();
++
++            BitSet first = CachedOrNewBitsGetter.getCachedOrNewBitSet(64); // miss: pool empty
++            CachedOrNewBitsGetter.releaseBitSet(first);                    // pooled
++            CachedOrNewBitsGetter.releaseBitSet(first);                    // duplicate: already idle
++            BitSet reused = CachedOrNewBitsGetter.getCachedOrNewBitSet(64); // hit
++            assertSame(first, reused);
++
++            BitSet[] active = new BitSet[4];
++            for (int i = 0; i < active.length; i++) {
++                active[i] = CachedOrNewBitsGetter.getCachedOrNewBitSet(64); // four misses
++            }
++            for (BitSet lease : active) {
++                CachedOrNewBitsGetter.releaseBitSet(lease);                // fills the pool to its bound
++            }
++            CachedOrNewBitsGetter.releaseBitSet(new BitSet(64));           // pool full: dropped
++
++            BitSet oversized = CachedOrNewBitsGetter.getCachedOrNewBitSet((1 << 16) + 1); // bypass
++            CachedOrNewBitsGetter.releaseBitSet(oversized);                // oversized: dropped
++
++            CachedOrNewBitsGetter.PoolStats after = CachedOrNewBitsGetter.poolStats();
++            assertEquals(1, after.hits() - before.hits(), "hits");
++            assertEquals(5, after.misses() - before.misses(), "misses");
++            assertEquals(1, after.bypasses() - before.bypasses(), "bypasses");
++            assertEquals(2, after.droppedReleases() - before.droppedReleases(), "dropped releases");
++            assertEquals(1, after.duplicateReleases() - before.duplicateReleases(), "duplicate releases");
++            return null;
++        });
++        Thread thread = new Thread(task, "bitset-pool-stats-test");
++        thread.start();
++        task.get();
++    }
++}

@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Thu, 12 Nov 2026 02:33:08 +0800
+Subject: [PATCH] Double: test DFC delegated density functions
+
+---
+diff --git a/src/test/java/net/minecraft/world/level/levelgen/DensityFunctionCompilerDelegateTest.java b/src/test/java/net/minecraft/world/level/levelgen/DensityFunctionCompilerDelegateTest.java
+new file mode 100644
+index 000000000..b0443da4d
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/level/levelgen/DensityFunctionCompilerDelegateTest.java
+@@ -0,0 +1,86 @@
++package net.minecraft.world.level.levelgen;
++
++import com.ishland.c2me.opts.dfc.common.gen.jvm.BytecodeGen;
++import java.util.List;
++import net.minecraft.util.KeyDispatchDataCodec;
++import org.bukkit.support.environment.LeafTest;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotSame;
++
++@LeafTest
++class DensityFunctionCompilerDelegateTest {
++
++    @Test
++    void unknownDensityFunctionDelegatesSingleAndBatchSamples() {
++        DensityFunction original = new TestDensityFunction();
++        BytecodeGen.Context generationContext = BytecodeGen.initContext();
++        DensityFunction compiled = generationContext.compileDelayed("unknown_density_function", original);
++        BytecodeGen.finalizeCompilation(generationContext);
++
++        assertNotSame(original, compiled);
++        List<DensityFunction.FunctionContext> positions = List.of(
++            new DensityFunction.SinglePointContext(0, 0, 0),
++            new DensityFunction.SinglePointContext(128, 64, -32),
++            new DensityFunction.SinglePointContext(-256, -48, 192)
++        );
++        for (DensityFunction.FunctionContext position : positions) {
++            assertEquals(original.compute(position), compiled.compute(position), 0.0D);
++        }
++
++        double[] batchValues = new double[positions.size()];
++        compiled.fillArray(batchValues, new DensityFunction.ContextProvider() {
++            @Override
++            public DensityFunction.FunctionContext forIndex(final int index) {
++                return positions.get(index);
++            }
++
++            @Override
++            public void fillAllDirectly(final double[] output, final DensityFunction function) {
++                for (int index = 0; index < output.length; index++) {
++                    output[index] = function.compute(this.forIndex(index));
++                }
++            }
++        });
++
++        for (int index = 0; index < positions.size(); index++) {
++            assertEquals(original.compute(positions.get(index)), batchValues[index], 0.0D);
++        }
++    }
++
++    private static final class TestDensityFunction implements DensityFunction {
++
++        @Override
++        public double compute(final FunctionContext context) {
++            return context.blockX() * 0.5D + context.blockY() * 0.25D - context.blockZ() * 0.125D;
++        }
++
++        @Override
++        public void fillArray(final double[] output, final ContextProvider contextProvider) {
++            for (int index = 0; index < output.length; index++) {
++                output[index] = this.compute(contextProvider.forIndex(index));
++            }
++        }
++
++        @Override
++        public DensityFunction mapChildren(final Visitor visitor) {
++            return this;
++        }
++
++        @Override
++        public double minValue() {
++            return -Double.MAX_VALUE;
++        }
++
++        @Override
++        public double maxValue() {
++            return Double.MAX_VALUE;
++        }
++
++        @Override
++        public KeyDispatchDataCodec<? extends DensityFunction> codec() {
++            return DensityFunctions.constant(0.0D).codec();
++        }
++    }
++}

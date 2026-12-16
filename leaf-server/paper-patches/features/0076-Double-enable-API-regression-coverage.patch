@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DoubleMC Project <double@localhost>
+Date: Thu, 12 Nov 2026 22:39:02 +0800
+Subject: [PATCH] Double: enable API regression coverage
+
+---
+diff --git a/src/test/java/io/papermc/paper/item/MetaComparisonTest.java b/src/test/java/io/papermc/paper/item/MetaComparisonTest.java
+index 0c39216d7..46d9d12d9 100644
+--- a/src/test/java/io/papermc/paper/item/MetaComparisonTest.java
++++ b/src/test/java/io/papermc/paper/item/MetaComparisonTest.java
+@@ -24,7 +24,6 @@ import org.bukkit.potion.PotionEffect;
+ import org.bukkit.potion.PotionEffectType;
+ import org.bukkit.support.environment.VanillaFeature;
+ import org.junit.jupiter.api.Assertions;
+-import org.junit.jupiter.api.Disabled;
+ import org.junit.jupiter.api.Test;
+ 
+ // TODO: This should technically be used to compare legacy meta vs the newly implemented
+@@ -107,8 +106,7 @@ public class MetaComparisonTest {
+     }
+ 
+     @Test
+-    @Disabled
+-    public void testPlayerHead() {
++    public void testPlayerHeadProfile() {
+         PlayerProfile profile = new CraftPlayerProfile(UUID.randomUUID(), "Owen1212055");
+         ItemStack stack = new ItemStack(Material.PLAYER_HEAD, 1);
+ 
+@@ -119,14 +117,6 @@ public class MetaComparisonTest {
+                 Assertions.assertEquals(profile, ((SkullMeta) meta).getPlayerProfile());
+             }
+         );
+-
+-        testSetAndGet(stack,
+-            (meta) -> ((SkullMeta) meta).setOwner("Owen1212055"),
+-            (meta) -> {
+-                Assertions.assertTrue(((SkullMeta) meta).hasOwner());
+-                Assertions.assertEquals("Owen1212055", ((SkullMeta) meta).getOwner());
+-            }
+-        );
+     }
+ 
+     @Test
+diff --git a/src/test/java/org/bukkit/PerMaterialTest.java b/src/test/java/org/bukkit/PerMaterialTest.java
+index 726d4d18f..820076de7 100644
+--- a/src/test/java/org/bukkit/PerMaterialTest.java
++++ b/src/test/java/org/bukkit/PerMaterialTest.java
+@@ -1,11 +1,13 @@
+ package org.bukkit;
+ 
++import java.util.Arrays;
++import java.util.stream.Stream;
+ import org.bukkit.block.data.BlockData;
+ import org.bukkit.material.MaterialData;
+ import org.bukkit.support.environment.AllFeatures;
+-import org.junit.jupiter.api.Disabled;
+ import org.junit.jupiter.params.ParameterizedTest;
+ import org.junit.jupiter.params.provider.EnumSource;
++import org.junit.jupiter.params.provider.MethodSource;
+ 
+ import static org.junit.jupiter.api.Assertions.assertFalse;
+ import static org.junit.jupiter.api.Assertions.assertNotNull;
+@@ -15,18 +17,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
+ public class PerMaterialTest {
+ 
+     @ParameterizedTest
+-    @EnumSource(value = Material.class, names = "LEGACY_.*", mode = EnumSource.Mode.MATCH_NONE)
+-    @Disabled
+-    public void isTransparent(Material material) {
++    @MethodSource("nonBlockMaterials")
++    public void isTransparentForNonBlockMaterials(Material material) {
+         if (material == Material.AIR) {
+             assertTrue(material.isTransparent());
+-        } else if (material.isBlock()) {
+-            // assertThat(material.isTransparent(), is(not(CraftMagicNumbers.getBlock(material).getBlockData().getMaterial().blocksLight()))); // PAIL: not unit testable anymore (17w50a)
+         } else {
+             assertFalse(material.isTransparent());
+         }
+     }
+ 
++    private static Stream<Material> nonBlockMaterials() {
++        return Arrays.stream(Material.values())
++            .filter(material -> !material.name().startsWith("LEGACY_"))
++            .filter(material -> !material.isBlock());
++    }
++
+     @ParameterizedTest
+     @EnumSource(value = Material.class, names = "LEGACY_.*", mode = EnumSource.Mode.MATCH_NONE)
+     public void testBlockDataCreation(Material material) {

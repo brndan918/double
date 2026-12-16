@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Sat, 21 Nov 2026 15:08:45 +0800
+Subject: [PATCH] Double: avoid duplicate villager entity scans
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
+index 1bb49197461b8dc40aa32eefeb0c460de391ede9..a87f4b032c261e3ff26dbb5c300d63b2fcfdc467 100644
+--- a/net/minecraft/world/entity/npc/villager/Villager.java
++++ b/net/minecraft/world/entity/npc/villager/Villager.java
+@@ -1070,11 +1070,14 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+         }
+         if (this.wantsToSpawnGolem(timestamp)) {
+             AABB villagerSearchBox = this.getBoundingBox().inflate(10.0, 10.0, 10.0);
+-            List<Villager> nearbyVillagersThatWantAGolem = level.getEntitiesOfClass(
+-                Villager.class, villagerSearchBox, villager -> villager.wantsToSpawnGolem(timestamp), 5
+-            );
+-            if (nearbyVillagersThatWantAGolem.size() >= villagersNeededToAgree) {
+-                List<Villager> nearbyVillagers = level.getEntitiesOfClass(Villager.class, villagerSearchBox);
++            List<Villager> nearbyVillagers = level.getEntitiesOfClass(Villager.class, villagerSearchBox);
++            int nearbyVillagersThatWantAGolem = 0;
++            for (Villager villager : nearbyVillagers) {
++                if (villager.wantsToSpawnGolem(timestamp) && ++nearbyVillagersThatWantAGolem >= 5) {
++                    break;
++                }
++            }
++            if (nearbyVillagersThatWantAGolem >= villagersNeededToAgree) {
+                 if (SpawnUtil.trySpawnMob( // Paper - Set Golem Last Seen to stop it from spawning another one - switch to isPresent
+                         EntityTypes.IRON_GOLEM,
+                         EntitySpawnReason.MOB_SUMMONED,

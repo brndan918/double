@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Sat, 21 Nov 2026 12:38:39 +0800
+Subject: [PATCH] Double: bound frequent entity queries
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/world/entity/animal/fish/AbstractSchoolingFish.java b/net/minecraft/world/entity/animal/fish/AbstractSchoolingFish.java
+index 2811ac180e6b3ea991f052bf959d8ad6e33242ae..5bf85e72dd659d690a11848d40b7a5008180d713 100644
+--- a/net/minecraft/world/entity/animal/fish/AbstractSchoolingFish.java
++++ b/net/minecraft/world/entity/animal/fish/AbstractSchoolingFish.java
+@@ -72,7 +72,7 @@ public abstract class AbstractSchoolingFish extends AbstractFish {
+         super.tick();
+         if (this.hasFollowers() && this.level().getRandom().nextInt(200) == 1) {
+             List<? extends AbstractFish> neighbors = this.level()
+-                .getEntitiesOfClass((Class<? extends AbstractFish>)this.getClass(), this.getBoundingBox().inflate(8.0, 8.0, 8.0));
++                .getEntitiesOfClass((Class<? extends AbstractFish>)this.getClass(), this.getBoundingBox().inflate(8.0, 8.0, 8.0), 2);
+             if (neighbors.size() <= 1) {
+                 this.schoolSize = 1;
+             }
+diff --git a/net/minecraft/world/entity/boss/enderdragon/EndCrystal.java b/net/minecraft/world/entity/boss/enderdragon/EndCrystal.java
+index 6704a3b50d23db92ed2fb9811712f19688d00ba7..98b7b55ce6a3df88c426dc3004341df00f483329 100644
+--- a/net/minecraft/world/entity/boss/enderdragon/EndCrystal.java
++++ b/net/minecraft/world/entity/boss/enderdragon/EndCrystal.java
+@@ -100,7 +100,13 @@ public class EndCrystal extends Entity {
+             }
+         }
+         // Paper end - Fix invulnerable end crystals
+-        if (this.level().purpurConfig.endCrystalCramming > 0 && this.level().getEntitiesOfClass(EndCrystal.class, getBoundingBox()).size() > this.level().purpurConfig.endCrystalCramming) this.hurt(this.damageSources().cramming(), 6.0F); // Purpur - End Crystal Cramming
++        int maxCrystalCramming = this.level().purpurConfig.endCrystalCramming;
++        if (maxCrystalCramming > 0) {
++            int maxNearbyCrystals = maxCrystalCramming == Integer.MAX_VALUE ? Integer.MAX_VALUE : maxCrystalCramming + 1;
++            if (this.level().getEntitiesOfClass(EndCrystal.class, getBoundingBox(), maxNearbyCrystals).size() > maxCrystalCramming) {
++                this.hurt(this.damageSources().cramming(), 6.0F);
++            }
++        } // Purpur - End Crystal Cramming
+ 
+         // Purpur start - Phantoms attracted to crystals and crystals shoot phantoms
+         if (level().purpurConfig.phantomAttackedByCrystalRadius <= 0 || --idleCooldown > 0) {
+diff --git a/net/minecraft/world/entity/monster/warden/WardenSpawnTracker.java b/net/minecraft/world/entity/monster/warden/WardenSpawnTracker.java
+index 85974a2fe4a7e8436ee67a3c244901825a632b82..ef94f07e1d2830f8d7b05ce6426dbd98c9b43c1a 100644
+--- a/net/minecraft/world/entity/monster/warden/WardenSpawnTracker.java
++++ b/net/minecraft/world/entity/monster/warden/WardenSpawnTracker.java
+@@ -94,7 +94,7 @@ public class WardenSpawnTracker {
+ 
+     private static boolean hasNearbyWarden(final ServerLevel level, final BlockPos pos) {
+         AABB areaToCheck = AABB.ofSize(Vec3.atCenterOf(pos), 48.0, 48.0, 48.0);
+-        return !level.getEntitiesOfClass(Warden.class, areaToCheck).isEmpty();
++        return !level.getEntitiesOfClass(Warden.class, areaToCheck, 1).isEmpty();
+     }
+ 
+     private static List<ServerPlayer> getNearbyPlayers(final ServerLevel level, final BlockPos pos) {
+diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
+index 5a5e2b8eeea5b3c6a21274ad2d6c136333a6b6b2..1bb49197461b8dc40aa32eefeb0c460de391ede9 100644
+--- a/net/minecraft/world/entity/npc/villager/Villager.java
++++ b/net/minecraft/world/entity/npc/villager/Villager.java
+@@ -1058,15 +1058,23 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+     }
+ 
+     public void spawnGolemIfNeeded(final ServerLevel level, final long timestamp, final int villagersNeededToAgree) {
+-        if (level.purpurConfig.villagerSpawnIronGolemRadius > 0 && level.getEntitiesOfClass(net.minecraft.world.entity.animal.golem.IronGolem.class, getBoundingBox().inflate(level.purpurConfig.villagerSpawnIronGolemRadius)).size() > level.purpurConfig.villagerSpawnIronGolemLimit) return; // Purpur - Implement configurable search radius for villagers to spawn iron golems
++        if (level.purpurConfig.villagerSpawnIronGolemRadius > 0) {
++            int ironGolemLimit = level.purpurConfig.villagerSpawnIronGolemLimit;
++            if (ironGolemLimit < 0) return; // Purpur - Implement configurable search radius for villagers to spawn iron golems
++            int maxNearbyIronGolems = ironGolemLimit == Integer.MAX_VALUE ? Integer.MAX_VALUE : ironGolemLimit + 1;
++            if (level.getEntitiesOfClass(
++                net.minecraft.world.entity.animal.golem.IronGolem.class,
++                getBoundingBox().inflate(level.purpurConfig.villagerSpawnIronGolemRadius),
++                maxNearbyIronGolems
++            ).size() > ironGolemLimit) return; // Purpur - Implement configurable search radius for villagers to spawn iron golems
++        }
+         if (this.wantsToSpawnGolem(timestamp)) {
+             AABB villagerSearchBox = this.getBoundingBox().inflate(10.0, 10.0, 10.0);
+-            List<Villager> nearbyVillagers = level.getEntitiesOfClass(Villager.class, villagerSearchBox);
+-            List<Villager> nearbyVillagersThatWantAGolem = nearbyVillagers.stream()
+-                .filter(villager -> villager.wantsToSpawnGolem(timestamp))
+-                .limit(5L)
+-                .toList();
++            List<Villager> nearbyVillagersThatWantAGolem = level.getEntitiesOfClass(
++                Villager.class, villagerSearchBox, villager -> villager.wantsToSpawnGolem(timestamp), 5
++            );
+             if (nearbyVillagersThatWantAGolem.size() >= villagersNeededToAgree) {
++                List<Villager> nearbyVillagers = level.getEntitiesOfClass(Villager.class, villagerSearchBox);
+                 if (SpawnUtil.trySpawnMob( // Paper - Set Golem Last Seen to stop it from spawning another one - switch to isPresent
+                         EntityTypes.IRON_GOLEM,
+                         EntitySpawnReason.MOB_SUMMONED,
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index dcc783fe5aa1b4790db5873e22b32ea4517d68df..efd40f38d5e8066609796e5109ce45bd65b4a3df 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -282,6 +282,29 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+         return ret;
+     }
+ 
++    public final <T extends Entity> List<T> getEntitiesOfClass(final Class<T> entityClass, final AABB boundingBox, final int maxCount) {
++        return this.getEntitiesOfClass(entityClass, boundingBox, EntitySelector.NO_SPECTATORS, maxCount);
++    }
++
++    public final <T extends Entity> List<T> getEntitiesOfClass(
++        final Class<T> entityClass, final AABB boundingBox, final Predicate<? super T> predicate, final int maxCount
++    ) {
++        if (maxCount < 0) {
++            throw new IllegalArgumentException("maxCount must be non-negative");
++        }
++
++        Profiler.get().incrementCounter("getEntities");
++        final List<T> ret = new java.util.ArrayList<>();
++
++        if (maxCount > 0) {
++            ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this)
++                .moonrise$getEntityLookup()
++                .getEntities(entityClass, null, boundingBox, ret, predicate, maxCount);
++        }
++
++        return ret;
++    }
++
+     @Override
+     public final List<Entity> moonrise$getHardCollidingEntities(final Entity entity, final AABB box, final Predicate<? super Entity> predicate) {
+         Profiler.get().incrementCounter("getEntities");
+diff --git a/net/minecraft/world/level/block/ButtonBlock.java b/net/minecraft/world/level/block/ButtonBlock.java
+index 9c859b04519f78988e765a164cf39cd8a99447df..3dafbb05923a2fd7f1696180dccf83e2711c15c9 100644
+--- a/net/minecraft/world/level/block/ButtonBlock.java
++++ b/net/minecraft/world/level/block/ButtonBlock.java
+@@ -3,6 +3,7 @@ package net.minecraft.world.level.block;
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
++import java.util.List;
+ import java.util.Map;
+ import java.util.function.BiConsumer;
+ import java.util.function.Function;
+@@ -176,9 +177,13 @@ public class ButtonBlock extends FaceAttachedHorizontalDirectionalBlock {
+     }
+ 
+     protected void checkPressed(final BlockState state, final Level level, final BlockPos pos) {
+-        AbstractArrow firstArrow = this.type.canButtonBeActivatedByArrows()
+-            ? level.getEntitiesOfClass(AbstractArrow.class, state.getShape(level, pos).bounds().move(pos)).stream().findFirst().orElse(null)
+-            : null;
++        AbstractArrow firstArrow = null;
++        if (this.type.canButtonBeActivatedByArrows()) {
++            List<AbstractArrow> arrows = level.getEntitiesOfClass(AbstractArrow.class, state.getShape(level, pos).bounds().move(pos), 1);
++            if (!arrows.isEmpty()) {
++                firstArrow = arrows.get(0);
++            }
++        }
+         boolean shouldBePressed = firstArrow != null;
+         boolean wasPressed = state.getValue(POWERED);
+         // CraftBukkit start - Call interact event when arrows turn on wooden buttons

@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: brndan918 <191344310+brndan918@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 19:51:09 +0800
+Subject: [PATCH] Double: window player spawn search loads
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+
+diff --git a/net/minecraft/server/level/PlayerSpawnFinder.java b/net/minecraft/server/level/PlayerSpawnFinder.java
+index 3509df9..b8f88ec 100644
+--- a/net/minecraft/server/level/PlayerSpawnFinder.java
++++ b/net/minecraft/server/level/PlayerSpawnFinder.java
+@@ -27,15 +27,19 @@ import org.jspecify.annotations.Nullable;
+ 
+ public class PlayerSpawnFinder {
+     private static final EntityDimensions PLAYER_DIMENSIONS = EntityTypes.PLAYER.getDimensions();
+     private static final int ABSOLUTE_MAX_ATTEMPTS = 1024;
++    private static final int SPAWN_SEARCH_WINDOW_SIZE = 8;
+     private final ServerLevel level;
+     private final BlockPos spawnSuggestion;
+     private final int radius;
+     private final int candidateCount;
+     private final int coprime;
+     private final int offset;
+     private int nextCandidateIndex;
++    private int nextResultIndex;
++    private int inFlightCount;
++    private final CandidateResult[] candidateResults;
+     private final CompletableFuture<Vec3> finishedFuture = new CompletableFuture<>();
+ 
+     private PlayerSpawnFinder(final ServerLevel level, final BlockPos spawnSuggestion, final int radius) {
+         this.level = level;
+@@ -44,8 +48,9 @@ public class PlayerSpawnFinder {
+         long squareSide = radius * 2L + 1L;
+         this.candidateCount = (int)Math.min(1024L, squareSide * squareSide);
+         this.coprime = getCoprime(this.candidateCount);
+         this.offset = RandomSource.createThreadLocalInstance().nextInt(this.candidateCount);
++        this.candidateResults = new CandidateResult[this.candidateCount + 1];
+     }
+ 
+     public static CompletableFuture<Vec3> findSpawn(final ServerLevel level, final BlockPos spawnSuggestion) {
+         if (level.serverLevelData.getGameType() == GameType.ADVENTURE) { // CraftBukkit
+@@ -67,24 +72,64 @@ public class PlayerSpawnFinder {
+         return finder.finishedFuture;
+     }
+ 
+     private void scheduleNext() {
+-        int candidateIndex = this.nextCandidateIndex++;
+-        if (candidateIndex < this.candidateCount) {
+-            int value = (this.offset + this.coprime * candidateIndex) % this.candidateCount;
+-            int deltaX = value % (this.radius * 2 + 1);
+-            int deltaZ = value / (this.radius * 2 + 1);
+-            int targetX = this.spawnSuggestion.getX() + deltaX - this.radius;
+-            int targetZ = this.spawnSuggestion.getZ() + deltaZ - this.radius;
+-            this.scheduleCandidate(targetX, targetZ, candidateIndex, () -> {
+-                BlockPos spawnPos = getLevelRespawnPos(this.level, targetX, targetZ);
+-                return spawnPos != null && noCollisionNoLiquid(this.level, spawnPos) ? Optional.of(Vec3.atBottomCenterOf(spawnPos)) : Optional.empty();
+-            });
+-        } else {
+-            this.scheduleCandidate(
+-                this.spawnSuggestion.getX(), this.spawnSuggestion.getZ(), candidateIndex, () -> Optional.of(fixupSpawnHeight(this.level, this.spawnSuggestion))
+-            );
++        while (!this.finishedFuture.isDone() && this.inFlightCount < SPAWN_SEARCH_WINDOW_SIZE && this.nextCandidateIndex <= this.candidateCount) {
++            int candidateIndex = this.nextCandidateIndex++;
++            this.inFlightCount++;
++            if (candidateIndex < this.candidateCount) {
++                int value = (this.offset + this.coprime * candidateIndex) % this.candidateCount;
++                int deltaX = value % (this.radius * 2 + 1);
++                int deltaZ = value / (this.radius * 2 + 1);
++                int targetX = this.spawnSuggestion.getX() + deltaX - this.radius;
++                int targetZ = this.spawnSuggestion.getZ() + deltaZ - this.radius;
++                this.scheduleCandidate(targetX, targetZ, candidateIndex, () -> {
++                    BlockPos spawnPos = getLevelRespawnPos(this.level, targetX, targetZ);
++                    return spawnPos != null && noCollisionNoLiquid(this.level, spawnPos) ? Optional.of(Vec3.atBottomCenterOf(spawnPos)) : Optional.empty();
++                });
++            } else {
++                this.scheduleCandidate(
++                    this.spawnSuggestion.getX(), this.spawnSuggestion.getZ(), candidateIndex, () -> Optional.of(fixupSpawnHeight(this.level, this.spawnSuggestion))
++                );
++            }
++        }
++    }
++
++    private void completeCandidate(final int candidateIndex, final int candidateX, final int candidateZ, final Optional<Vec3> spawnPos, final @Nullable Throwable throwable) {
++        this.candidateResults[candidateIndex] = new CandidateResult(spawnPos, throwable, candidateX, candidateZ, candidateIndex);
++        this.processCandidateResults();
++    }
++
++    private void processCandidateResults() {
++        while (!this.finishedFuture.isDone() && this.nextResultIndex < this.candidateResults.length) {
++            CandidateResult result = this.candidateResults[this.nextResultIndex];
++            if (result == null) {
++                return;
++            }
++
++            this.candidateResults[this.nextResultIndex] = null;
++            this.nextResultIndex++;
++            this.inFlightCount--;
++
++            if (result.throwable() != null) {
++                Throwable throwable = result.throwable();
++                CrashReport report = CrashReport.forThrowable(throwable, "Searching for spawn");
++                CrashReportCategory details = report.addCategory("Spawn Lookup");
++                details.setDetail("Origin", this.spawnSuggestion::toString);
++                details.setDetail("Radius", () -> Integer.toString(this.radius));
++                details.setDetail("Candidate", () -> "[" + result.candidateX() + "," + result.candidateZ() + "]");
++                details.setDetail("Progress", () -> result.candidateIndex() + " out of " + this.candidateCount);
++                this.finishedFuture.completeExceptionally(new ReportedException(report));
++                return;
++            }
++
++            if (result.spawnPos().isPresent()) {
++                this.finishedFuture.complete(result.spawnPos().get());
++                return;
++            }
+         }
++
++        this.scheduleNext();
+     }
+ 
+     private static Vec3 fixupSpawnHeight(final CollisionGetter level, final BlockPos spawnPos) {
+         BlockPos.MutableBlockPos mutablePos = spawnPos.mutable();
+@@ -121,26 +166,16 @@ public class PlayerSpawnFinder {
+                 .whenCompleteAsync((ignored, throwable) -> {
+                     if (throwable == null) {
+                         try {
+                             Optional<Vec3> spawnPos = candidateChecker.get();
+-                            if (spawnPos.isPresent()) {
+-                                this.finishedFuture.complete(spawnPos.get());
+-                            } else {
+-                                this.scheduleNext();
+-                            }
++                            this.completeCandidate(candidateIndex, candidateX, candidateZ, spawnPos, null);
+                         } catch (Throwable t) {
+                             throwable = t;
+                         }
+                     }
+ 
+                     if (throwable != null) {
+-                        CrashReport report = CrashReport.forThrowable(throwable, "Searching for spawn");
+-                        CrashReportCategory details = report.addCategory("Spawn Lookup");
+-                        details.setDetail("Origin", this.spawnSuggestion::toString);
+-                        details.setDetail("Radius", () -> Integer.toString(this.radius));
+-                        details.setDetail("Candidate", () -> "[" + candidateX + "," + candidateZ + "]");
+-                        details.setDetail("Progress", () -> candidateIndex + " out of " + this.candidateCount);
+-                        this.finishedFuture.completeExceptionally(new ReportedException(report));
++                        this.completeCandidate(candidateIndex, candidateX, candidateZ, Optional.empty(), throwable);
+                     }
+                 }, this.level.getChunkSource().mainThreadProcessor); // Paper - rewrite chunk system
+         }
+     }
+@@ -190,5 +225,8 @@ public class PlayerSpawnFinder {
+         }
+ 
+         return null;
+     }
++
++    private record CandidateResult(Optional<Vec3> spawnPos, @Nullable Throwable throwable, int candidateX, int candidateZ, int candidateIndex) {
++    }
+ }
