@@ -69,7 +69,8 @@ On Windows, use `.\gradlew.bat` in place of `./gradlew`. The runnable server JAR
 - [Upstream update and validation process](docs/DOUBLE-UPSTREAM-UPDATE-ZH.md)
 - [Patch source and license tracking](patches/tracking/SOURCE_TRACKING.md)
 - [Isolated benchmark results](benchmarks/RESULTS-2026-11-13.md)
-- [Performance optimization inventory and BFS experiments (Traditional Chinese)](docs/PERFORMANCE-OPTIMIZATION-ROADMAP-ZH.md)
+- [Implemented optimizations (Traditional Chinese)](docs/IMPLEMENTED-OPTIMIZATIONS-ZH.md)
+- [Unvalidated performance research and BFS experiments (Traditional Chinese)](docs/PERFORMANCE-RESEARCH-ZH.md)
 - [Contributing](CONTRIBUTING.md)
 
 The operations guide includes historical validation details for earlier snapshots; use the results above for this source snapshot.
@@ -82,7 +83,7 @@ Double derives from Leaf and Paper and contains components under different upstr
 
 ## 繁體中文摘要
 
-Double 是以 Leaf／Paper 為基礎、目標為 Minecraft 26.2 的實驗性伺服器核心。這份版本包含資料結構與配置量調整、實體查詢與村民掃描最佳化、受限的玩家出生點搜尋，以及空區塊隨機刻處理；也加入部分資料包極端輸入、遞迴與無效資料的防護。
+Double 是以 Leaf／Paper 為基礎、目標為 Minecraft 26.2 的實驗性伺服器核心。已實作的效能改動包括壓縮 block-state cache、重用空元件 map、減少重複 entity／villager 掃描、限制 spawn 搜尋並行工作，以及同中心的自然生成 BFS 合併。完整項目、適用條件與量測限制見[已實作的效能優化](docs/IMPLEMENTED-OPTIMIZATIONS-ZH.md)；另外也有尚未實作的研究候選清單。
 
 已完成的 0333 隔離基準顯示：face-support cache 表示法的 JOL 可達大小由 56 bytes 降至 24 bytes；元件 map 模型在重用空 map 時約為 0 bytes/op，而每次 mutation 後 canonicalize 約為 120 bytes/op。這些結果不是完整伺服器的 TPS、MSPT、heap 或 GC 數據，因此不宣稱整體效能提升。0341 將出生點搜尋改為最多八個候選並行，維持原結果順序；沒有伺服器延遲效益宣稱。
 
