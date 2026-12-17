@@ -117,15 +117,18 @@ public final class EntityActivation {
         }
 
         ensureCoordinateCapacity(playerSize);
-        indices = grow(indices, playerSize);
-        coords2[0] = pxl;
-        coords2[1] = pzl;
-        kdTree2.build(coords2, indices, playerSize);
-        if (dab) {
-            coords3[0] = pxl;
-            coords3[1] = pyl;
-            coords3[2] = pzl;
-            kdTree3.build(coords3, indices, playerSize);
+        final boolean singlePlayer = playerSize == 1;
+        if (!singlePlayer) {
+            indices = grow(indices, playerSize);
+            coords2[0] = pxl;
+            coords2[1] = pzl;
+            kdTree2.build(coords2, indices, playerSize);
+            if (dab) {
+                coords3[0] = pxl;
+                coords3[1] = pyl;
+                coords3[2] = pzl;
+                kdTree3.build(coords3, indices, playerSize);
+            }
         }
 
         final double worldHeight = world.getHeight();
@@ -149,7 +152,11 @@ public final class EntityActivation {
                 kdTree3,
                 DynamicActivationofBrain.startDistanceSquared,
                 Math.pow(2.0, -DynamicActivationofBrain.activationDistanceMod),
-                DynamicActivationofBrain.maximumActivationPrio
+                DynamicActivationofBrain.maximumActivationPrio,
+                singlePlayer,
+                pxl[0],
+                pyl[0],
+                pzl[0]
             );
         }
         entities.clear();
@@ -193,7 +200,24 @@ public final class EntityActivation {
         playerSnapshotSize = 0;
     }
 
-    private static void activateEntities(int size, Object[] entities, boolean tickMarkers, long currentTick, double[] ranges, KDTree2D kdTree2, boolean dab, boolean dontEnableIfInWater, KDTree3D kdTree3, double startSq, double scale, int maxPriority) {
+    private static void activateEntities(
+        int size,
+        Object[] entities,
+        boolean tickMarkers,
+        long currentTick,
+        double[] ranges,
+        KDTree2D kdTree2,
+        boolean dab,
+        boolean dontEnableIfInWater,
+        KDTree3D kdTree3,
+        double startSq,
+        double scale,
+        int maxPriority,
+        boolean singlePlayer,
+        double singlePlayerX,
+        double singlePlayerY,
+        double singlePlayerZ
+    ) {
         for (int i = 0; i < size; i++) {
             final Entity entity = (Entity) entities[i];
             if (!tickMarkers && entity instanceof Marker) {
@@ -207,7 +231,9 @@ public final class EntityActivation {
                 entity.activatedTick = currentTick;
             } else {
                 final double max = ranges[entity.activationType.ordinal()];
-                final double near = kdTree2.nearestSqr(p.x, p.z, max);
+                final double near = singlePlayer
+                    ? KDTree2D.nearestSqrSinglePoint(p.x, p.z, singlePlayerX, singlePlayerZ, max)
+                    : kdTree2.nearestSqr(p.x, p.z, max);
                 if (near != max) {
                     entity.activatedTick = currentTick;
                 }
@@ -216,7 +242,9 @@ public final class EntityActivation {
             if (dab
                 && entity.getType().dabEnabled
                 && (!dontEnableIfInWater || !entity.isInWater() || (entity instanceof WaterAnimal || (entity instanceof final LivingEntity livingEntity && livingEntity.canBreatheUnderwater())))) {
-                final double distSq = kdTree3.nearestSqr(p.x, p.y, p.z, 16384.0);
+                final double distSq = singlePlayer
+                    ? KDTree3D.nearestSqrSinglePoint(p.x, p.y, p.z, singlePlayerX, singlePlayerY, singlePlayerZ, 16384.0)
+                    : kdTree3.nearestSqr(p.x, p.y, p.z, 16384.0);
                 //noinspection MathClampMigration
                 priority = distSq > startSq ? Math.min(maxPriority, Math.max((int) (distSq * scale), 1)) : 1;
             } else {

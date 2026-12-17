@@ -142,6 +142,12 @@ public final class KDTree2D {
             : dx * dx + dy * dy;
     }
 
+    public static double nearestSqrSinglePoint(final double tx, final double ty, final double px, final double py, double dist) {
+        final double dx = px - tx;
+        final double dy = py - ty;
+        return Math.min(dist, euclideanDistanceSquared(dx, dy));
+    }
+
     public boolean isEmpty() {
         return this.search.length == 0 || this.search[0] == SENTINEL;
     }
