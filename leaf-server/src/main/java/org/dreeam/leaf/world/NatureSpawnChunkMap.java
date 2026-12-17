@@ -3,6 +3,8 @@ package org.dreeam.leaf.world;
 import ca.spottedleaf.moonrise.common.util.CoordinateUtils;
 import com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
@@ -37,6 +39,7 @@ public final class NatureSpawnChunkMap {
     private static final double MAX_DIST = 16384.0001;
 
     private final LongArrayList[] centersByRadius;
+    private final Long2IntOpenHashMap maxRadiusByCenter = new Long2IntOpenHashMap();
     private final LongSet set;
     private final KDTree3D tree;
     private final double[][] coords = new double[3][];
@@ -79,6 +82,7 @@ public final class NatureSpawnChunkMap {
         for (final LongArrayList center : this.centersByRadius) {
             center.clear();
         }
+        this.maxRadiusByCenter.clear();
         this.set.clear();
         this.ready = false;
     }
@@ -96,9 +100,7 @@ public final class NatureSpawnChunkMap {
     public void tick(final ServerLevel world, final List<LevelChunk> out) {
         final ServerPlayer[] players = initPlayer(world);
         try {
-            for (int index = 0; index < SIZE_RADIUS; index++) {
-                buildBfs(index);
-            }
+            buildBfs();
             buildKdTree(world.purpurConfig.mobSpawningIgnoreCreativePlayers, players, countPlayers(players));
         } finally {
             clearPlayerSnapshot(playerSnapshotSize);
@@ -107,41 +109,86 @@ public final class NatureSpawnChunkMap {
         this.ready = true;
     }
 
-    private void buildBfs(final int index) {
-        LongArrayList list = this.centersByRadius[index];
-        LongSet set = this.set;
-        int size = deduplicate(list);
-        long[] raw = list.elements();
-        long[] offsets = TABLE_BFS[index];
-        for (int i = 0; i < size; i++) {
-            long center = raw[i];
-            int cx = CoordinateUtils.getChunkX(center);
-            int cz = CoordinateUtils.getChunkZ(center);
-            for (final long offset : offsets) {
-                int dx = CoordinateUtils.getChunkX(offset);
-                int dz = CoordinateUtils.getChunkZ(offset);
-                set.add(CoordinateUtils.getChunkKey(cx + dx, cz + dz));
+    private void buildBfs() {
+        int singleRadius = -1;
+        for (int radius = 0; radius < this.centersByRadius.length; radius++) {
+            if (this.centersByRadius[radius].isEmpty()) {
+                continue;
             }
+            if (singleRadius >= 0) {
+                singleRadius = -2;
+                break;
+            }
+            singleRadius = radius;
+        }
+        if (singleRadius >= 0) {
+            this.maxRadiusByCenter.clear();
+            buildBfs(singleRadius);
+            return;
+        }
+        if (singleRadius == -1) {
+            this.maxRadiusByCenter.clear();
+            return;
+        }
+        buildMergedBfs(this.centersByRadius, this.maxRadiusByCenter, this.set);
+    }
+
+    private void buildBfs(final int index) {
+        final LongArrayList list = this.centersByRadius[index];
+        final int size = deduplicate(list);
+        final long[] raw = list.elements();
+        for (int i = 0; i < size; i++) {
+            addBfsChunks(this.set, raw[i], index);
         }
     }
 
     private static int deduplicate(final LongArrayList list) {
-        int n = list.size();
-        if (n == 0) {
+        final int count = list.size();
+        if (count == 0) {
             return 0;
         }
         list.unstableSort(null);
-        long[] raw = list.elements();
+        final long[] raw = list.elements();
         int size = 0;
-        for (int i = 1; i < n; i++) {
-            long current = raw[i];
-            long last = raw[size];
-            if (current != last) {
-                size++;
-                raw[size] = current;
+        for (int i = 1; i < count; i++) {
+            final long current = raw[i];
+            if (current != raw[size]) {
+                raw[++size] = current;
             }
         }
         return size + 1;
+    }
+
+    static void buildMergedBfs(final LongArrayList[] centersByRadius,
+                               final Long2IntOpenHashMap maxRadiusByCenter,
+                               final LongOpenHashSet chunks) {
+        maxRadiusByCenter.clear();
+        for (int radius = 0; radius < centersByRadius.length; radius++) {
+            final LongArrayList centers = centersByRadius[radius];
+            final long[] raw = centers.elements();
+            for (int i = 0, size = centers.size(); i < size; i++) {
+                final long center = raw[i];
+                if (radius > maxRadiusByCenter.getOrDefault(center, -1)) {
+                    maxRadiusByCenter.put(center, radius);
+                }
+            }
+        }
+
+        final LongIterator centers = maxRadiusByCenter.keySet().iterator();
+        while (centers.hasNext()) {
+            final long center = centers.nextLong();
+            addBfsChunks(chunks, center, maxRadiusByCenter.get(center));
+        }
+    }
+
+    static void addBfsChunks(final LongOpenHashSet chunks, final long center, final int radius) {
+        final int cx = CoordinateUtils.getChunkX(center);
+        final int cz = CoordinateUtils.getChunkZ(center);
+        for (final long offset : TABLE_BFS[radius]) {
+            final int dx = CoordinateUtils.getChunkX(offset);
+            final int dz = CoordinateUtils.getChunkZ(offset);
+            chunks.add(CoordinateUtils.getChunkKey(cx + dx, cz + dz));
+        }
     }
 
     private ServerPlayer[] initPlayer(final ServerLevel world) {
@@ -163,15 +210,17 @@ public final class NatureSpawnChunkMap {
             if (event == null || event.isCancelled()) {
                 continue;
             }
-            int range = event.getSpawnRadius();
-            if (range > MAX_RADIUS) {
-                range = MAX_RADIUS;
-            } else if (range < 0) {
+            int range = normalizeRadius(event.getSpawnRadius());
+            if (range < 0) {
                 continue;
             }
             this.centersByRadius[range].add(player.chunkPosition().longKey());
         }
         return players;
+    }
+
+    static int normalizeRadius(final int radius) {
+        return radius < 0 ? -1 : Math.min(radius, MAX_RADIUS);
     }
 
     private void buildKdTree(final boolean ignoreCreativePlayers, final ServerPlayer[] players, final int playerCount) {
