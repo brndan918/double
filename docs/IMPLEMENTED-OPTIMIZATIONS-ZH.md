@@ -13,6 +13,7 @@
 
 - **收斂實體查詢及重複掃描（patches 0337–0340）**：把目標篩選提早套用於 entity 查詢、避免重複掃描附近村民、對沒有 spawn candidates 的 chunk 重用 immutable 空結果，並以固定陣列處理 glider durability，取代 stream/list 路徑。
 - **重用每世界計算緩衝區**：entity activation、despawn 與 natural-spawn 路徑重用 scratch buffers；KD-tree 建置重用 primitive-array stacks。相關 Leaf optimization 設定目前預設關閉，需由管理員明確啟用。
+- **單一合資格玩家距離查詢**：對應實驗性 entity-activation／despawn 功能啟用，且只有一位合資格玩家時，跳過 KD-tree 建置與遍歷，使用相同 FMA 設定的單點平方距離計算；多人情況維持原 KD-tree 路徑。等價性測試覆蓋距離上限邊界；尚無代表性伺服器 profile 或 TPS/MSPT 效益數據。
 - **限制 player-spawn 搜尋並行工作（patch 0341）**：同時最多保留八個候選工作在途，仍依原候選順序消費結果。這限制排隊工作數並改變排程，不代表已證明降低伺服器延遲。
 - **略過確定不會改變方塊的 random-tick 路徑（patch 0343）**：只有在所有 chunk sections 都含 air 且 chunk 沒有 block entities 時才略過該路徑。
 - **可選的遠距 mob-look 抑制（patch 0339）**：可避免 mob 對遠距目標取得或維持 look target；預設關閉。它不會凍結導航或身體移動，因此屬可選行為，不宣稱是通用效能增益。

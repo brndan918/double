@@ -4,7 +4,7 @@
 
 ## 範圍與閱讀方式
 
-本文件列出 **44 個尚待驗證的效能候選方向**，並記錄已做過、但未採用的 BFS 實驗。它不是已完成優化清單，也不代表 44 個已證明的瓶頸；目前沒有目標伺服器的 JFR、Spark profile 或代表性負載數據，因此除已有合成 JMH 的項目外，均應先剖析、再決定是否實作。
+本文件列出 **44 個效能候選方向**，並記錄已做過、但未採用的 BFS 實驗。它不是已完成優化清單，也不代表 44 個已證明的瓶頸；目前沒有目標伺服器的 JFR、Spark profile 或代表性負載數據，因此除已有合成 JMH 的項目外，均應先剖析、再決定是否實作。下方另記錄本次從候選中實作的單一玩家距離查詢路徑；這不構成端到端效益證據。
 
 文中的「已確認」只描述程式碼中確實存在的工作量、配置或同步；「假設」是尚待 profiler/JMH 驗證的成本或收益。**本次沒有確認到可重現的功能 bug**；不把效能假設當成 bug。
 
@@ -14,12 +14,12 @@
 |---:|:---:|---|---|
 | 1 | P1 | `world/EntityActivation.java#getEntities()`：每位合資格玩家分別呼叫一次 `leaf$getEntities()`。可評估減少重疊玩家範圍重複查詢。 | 記錄玩家數、查詢時間、觸及/重複命中的 chunk/entity。合併範圍前必須保留每玩家啟用距離及 plugin hook 語義。 |
 | 2 | P2 | 同一方法每位玩家建立擴張 AABB，並呼叫 `PlatformHooks.addToGetEntities()`。可量測 AABB/hook 的配置與呼叫成本。 | 比較 allocation profile；不可重用可能被 hook 保存的可變物件，也不可省略 hook。 |
-| 3 | P1 | `EntityActivation.activateEntities()` 每次都 `kdTree2.build(...)`。可比較重建成本與線性掃描/其他索引。 | 以合資格玩家數分組量 build/query；驗證最近距離與 activation 結果逐筆相同。 |
+| 3 | P1 | `EntityActivation.activateEntities()` 多人時仍每次 `kdTree2.build(...)`；單一合資格玩家已改用單點距離，略過建樹。 | 多人情況仍需以玩家數分組量 build/query；單人分支以 KD-tree 單點結果做精確等價測試。 |
 | 4 | P2 | 同處在 `DynamicActivationofBrain.enabled` 時另建 `kdTree3`。 | 分別量有/無 DAB 的樹建置比例；兩棵樹的維度與查詢條件不同，不可直接假定可共用。 |
-| 5 | P1 | `EntityActivation.activateEntities(int, ...)` 對每個候選 entity 查 2D 最近玩家距離。 | 記錄候選 entity 數及 `nearestSqr` 次數/耗時；若單玩家比例高，測試線性掃描交叉點。 |
+| 5 | P1 | `EntityActivation.activateEntities(int, ...)` 對每個候選 entity 查 2D 最近玩家距離；單一合資格玩家時改為直接單點平方距離。 | 記錄候選 entity 數及查詢次數/耗時；直接路徑僅覆蓋單一玩家，尚未量測實際 workload 比例。 |
 | 6 | P2 | `EntityActivation` 每 tick 重設 activation ranges、複製玩家座標並建立索引。 | 分段量測範圍整理、snapshot、座標整理、樹建置；只改 profile 指出的佔比。 |
-| 7 | P1 | `world/DespawnMap.java#tick()` 每次呼叫重建 3D KD-tree。 | 量玩家數對 build 成本的影響；比較線性掃描門檻，保留 `PLAYER_AFFECTS_SPAWNING` 篩選語義。 |
-| 8 | P1 | `DespawnMap#checkDespawn()` 對每個被訪問 mob 執行最近玩家距離查詢。 | 記錄 tick list mob 數、eligible mob 數與查詢次數；測不同 entity 密度下的成本。 |
+| 7 | P1 | `world/DespawnMap.java#tick()` 多位合資格玩家時重建 3D KD-tree；單一玩家時已略過建樹。 | 多人情況需量玩家數對 build 成本的影響；保留 `PLAYER_AFFECTS_SPAWNING` 篩選語義。 |
+| 8 | P1 | `DespawnMap#checkDespawn()` 對每個被訪問 mob 執行最近玩家距離查詢；單一玩家時改為直接單點平方距離。 | 記錄 tick list mob 數、eligible mob 數與查詢次數；尚未量測不同 entity 密度下的收益。 |
 | 9 | P3 | `DespawnMap#tick()` 每 tick 讀取 despawn range 設定、走訪 map 並解讀 `OptionalInt`。 | 先確認此段在 profile 中有可見比例；若有，才評估在設定變更時預計算，不能漏掉 fallback 設定。 |
 | 10 | P2 | `world/RandomTickSystem.java#tickBlock()` 每個抽中的 block 建立新的 immutable `BlockPos`；已有 `MutableBlockPos` 分支。 | 比較兩分支 allocation 與吞吐；mutable 位置可能被 state/plugin 保留，需先檢查 API/事件契約並跑相容測試。 |
 | 11 | P2 | `RandomTickSystem#collectTickingChunks()` 在四 chunk 批次與尾端路徑分別對 `samples`、`weights` 呼叫 `LongArrays.grow()`。 | 暖機後量陣列擴容量與配置次數；`grow()` 容量足夠時不配置，不能以呼叫次數當作 GC 證據。 |
@@ -96,6 +96,13 @@
 ## Bug 確認狀態
 
 本次閱讀的程式路徑沒有找到以測試或可重現案例確認的功能 bug，所以不建立 bug 條目。以上候選皆是效能調查/基準方向，不代表現有行為錯誤。
+
+## 本次實作：單一合資格玩家距離查詢
+
+- `OptimizeEntityActivation.enabled` 啟用時，`EntityActivation` 在只有一位合資格玩家時略過 2D KD-tree 建置；啟用 Dynamic Activation of Brain 時也略過 3D KD-tree 建置。每個 entity 直接計算到該玩家的平方距離。
+- `OptimizeDespawn.enabled` 啟用時，`DespawnMap` 在只有一位 `PLAYER_AFFECTS_SPAWNING` 玩家時略過 3D KD-tree 建置，mob 查詢使用同一距離上限。
+- 單點計算重用 KD-tree 的 FMA/非 FMA 距離函式與 `Math.min` 上限語義；多人及零玩家仍使用原路徑。測試覆蓋 2D/3D 距離上限的下方、相等、上方與無限上限。
+- 此改動只減少單玩家情況的建樹及樹遍歷工作；沒有 JFR、Spark 或代表性伺服器測量，因此不宣稱 TPS/MSPT 改善。
 
 ## 驗證限制與建議流程
 

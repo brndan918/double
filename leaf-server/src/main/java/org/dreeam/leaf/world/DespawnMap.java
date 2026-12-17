@@ -34,6 +34,7 @@ public final class DespawnMap implements Consumer<Entity> {
     private double[] playerY = new double[0];
     private double[] playerZ = new double[0];
     private int[] indices = new int[0];
+    private boolean singlePlayer;
     private boolean difficultyIsPeaceful = true;
 
     public boolean tick(final ServerLevel world, final EntityTickList entityTickList) {
@@ -102,11 +103,14 @@ public final class DespawnMap implements Consumer<Entity> {
         } finally {
             clearPlayerSnapshot(playerSnapshotSize);
         }
-        indices = grow(indices, i);
-        coords[0] = playerX;
-        coords[1] = playerY;
-        coords[2] = playerZ;
-        tree.build(coords, indices, i);
+        this.singlePlayer = i == 1;
+        if (!this.singlePlayer) {
+            indices = grow(indices, i);
+            coords[0] = playerX;
+            coords[1] = playerY;
+            coords[2] = playerZ;
+            tree.build(coords, indices, i);
+        }
         entityTickList.forEach(this);
         return true;
     }
@@ -178,7 +182,9 @@ public final class DespawnMap implements Consumer<Entity> {
                 maxDist = Math.max(16384.0001, maxDist);
             }
             final Vec3 pos = mob.position;
-            final double dist = this.tree.nearestSqr(pos.x, pos.y, pos.z, maxDist);
+            final double dist = this.singlePlayer
+                ? KDTree3D.nearestSqrSinglePoint(pos.x, pos.y, pos.z, playerX[0], playerY[0], playerZ[0], maxDist)
+                : this.tree.nearestSqr(pos.x, pos.y, pos.z, maxDist);
             if (dist == Double.POSITIVE_INFINITY) {
                 return false;
             }

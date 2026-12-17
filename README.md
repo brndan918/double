@@ -21,6 +21,7 @@ The changes below describe code present in this source snapshot. Some target all
 - **Compact block-state data and component patches (0333):** stores the fixed face-support cache in a packed value and shares empty item-component patch maps with copy-on-write behavior.
 - **Bounded entity queries and fewer repeated scans (0337–0340):** applies target filters during entity lookup, avoids duplicate nearby-villager scans, reuses an immutable empty result for chunks without spawn candidates, and replaces the glider-durability stream/list with fixed-array passes.
 - **Reusable calculation buffers:** reuses per-world scratch buffers in entity-activation, despawn, and natural-spawn paths; KD-tree construction uses reusable primitive-array stacks. The associated Leaf optimization settings remain disabled by default.
+- **Single-player distance queries:** when the corresponding experimental feature is enabled, entity activation and despawning bypass KD-tree construction and traversal if exactly one eligible player is present, using the same squared-distance and FMA semantics. Multi-player behavior is unchanged; no live-server TPS/MSPT improvement is claimed.
 - **Goal-selector storage (0249):** checks for a duplicate goal before growing the backing array.
 - **Bukkit inventory mutations (Paper server 0084):** reuses one contents snapshot during each add/remove operation instead of repeatedly rebuilding it. Regression tests cover the updated behavior.
 - **Bounded BitSet pooling (0166):** retains at most four BitSets per thread and bypasses pooling for requests larger than 65,536 bits. Returned sets are cleared; regression tests and diagnostic counters cover the pool.
@@ -83,7 +84,7 @@ Double derives from Leaf and Paper and contains components under different upstr
 
 ## 繁體中文摘要
 
-Double 是以 Leaf／Paper 為基礎、目標為 Minecraft 26.2 的實驗性伺服器核心。已實作的效能改動包括壓縮 block-state cache、重用空元件 map、減少重複 entity／villager 掃描、限制 spawn 搜尋並行工作，以及同中心的自然生成 BFS 合併。完整項目、適用條件與量測限制見[已實作的效能優化](docs/IMPLEMENTED-OPTIMIZATIONS-ZH.md)；另外也有尚未實作的研究候選清單。
+Double 是以 Leaf／Paper 為基礎、目標為 Minecraft 26.2 的實驗性伺服器核心。已實作的效能改動包括壓縮 block-state cache、重用空元件 map、減少重複 entity／villager 掃描、對應實驗性功能啟用時使用單一合資格玩家距離查詢 fast path、限制 spawn 搜尋並行工作，以及同中心的自然生成 BFS 合併。完整項目、適用條件與量測限制見[已實作的效能優化](docs/IMPLEMENTED-OPTIMIZATIONS-ZH.md)；另外也有尚未實作的研究候選清單。
 
 已完成的 0333 隔離基準顯示：face-support cache 表示法的 JOL 可達大小由 56 bytes 降至 24 bytes；元件 map 模型在重用空 map 時約為 0 bytes/op，而每次 mutation 後 canonicalize 約為 120 bytes/op。這些結果不是完整伺服器的 TPS、MSPT、heap 或 GC 數據，因此不宣稱整體效能提升。0341 將出生點搜尋改為最多八個候選並行，維持原結果順序；沒有伺服器延遲效益宣稱。
 
