@@ -38,6 +38,7 @@ class NatureSpawnChunkMapTest {
     @Test
     void mergedBfsMatchesPerPlayerExpansionForRandomizedInputs() {
         final Random random = new Random(0x5EEDB5L);
+        final Long2IntOpenHashMap maxRadiusByCenter = new Long2IntOpenHashMap();
         for (int iteration = 0; iteration < 500; iteration++) {
             final LongArrayList[] centersByRadius = new LongArrayList[9];
             for (int radius = 0; radius < centersByRadius.length; radius++) {
@@ -61,7 +62,7 @@ class NatureSpawnChunkMapTest {
             }
 
             final LongOpenHashSet actual = new LongOpenHashSet();
-            NatureSpawnChunkMap.buildMergedBfs(centersByRadius, new Long2IntOpenHashMap(), actual);
+            NatureSpawnChunkMap.buildMergedBfs(centersByRadius, maxRadiusByCenter, actual);
             assertEquals(expected, actual, "iteration " + iteration);
         }
     }

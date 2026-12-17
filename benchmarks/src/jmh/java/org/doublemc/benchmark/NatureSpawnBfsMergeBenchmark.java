@@ -2,6 +2,7 @@ package org.doublemc.benchmark;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongIntBiConsumer;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.openjdk.jmh.annotations.*;
@@ -28,6 +29,7 @@ public class NatureSpawnBfsMergeBenchmark {
         public LongArrayList[] centersByRadius;
         private long[][] originalCenters;
         public Long2IntOpenHashMap maxRadiusByCenter;
+        public LongOpenHashSet seenCenters;
         public LongOpenHashSet chunks;
 
         @Setup(Level.Trial)
@@ -62,6 +64,7 @@ public class NatureSpawnBfsMergeBenchmark {
                 originalCenters[i] = Arrays.copyOf(centers.elements(), centers.size());
             }
             maxRadiusByCenter = new Long2IntOpenHashMap();
+            seenCenters = new LongOpenHashSet();
             chunks = new LongOpenHashSet();
             verifyEquivalentOutput();
         }
@@ -95,13 +98,46 @@ public class NatureSpawnBfsMergeBenchmark {
                     }
                 }
             }
-            final LongIterator centers = radii.keySet().iterator();
-            while (centers.hasNext()) {
-                final long center = centers.nextLong();
+            final LongIterator centerIterator = radii.keySet().iterator();
+            while (centerIterator.hasNext()) {
+                final long center = centerIterator.nextLong();
                 expand(actual, center, radii.get(center));
             }
             if (!expected.equals(actual)) {
                 throw new IllegalStateException("Merged BFS output differs for " + players + " " + distribution);
+            }
+
+            final Long2IntOpenHashMap primitiveRadii = new Long2IntOpenHashMap();
+            primitiveRadii.defaultReturnValue(-1);
+            for (int radius = 0; radius < centersByRadius.length; radius++) {
+                final LongArrayList centers = centersByRadius[radius];
+                for (int i = 0; i < centers.size(); i++) {
+                    final long center = centers.getLong(i);
+                    final int previousRadius = primitiveRadii.putIfAbsent(center, radius);
+                    if (previousRadius >= 0 && radius > previousRadius) {
+                        primitiveRadii.put(center, radius);
+                    }
+                }
+            }
+            final LongOpenHashSet primitiveIterationOutput = new LongOpenHashSet();
+            primitiveRadii.forEach((LongIntBiConsumer) (center, radius) -> expand(primitiveIterationOutput, center, radius));
+            if (!expected.equals(primitiveIterationOutput)) {
+                throw new IllegalStateException("Primitive iteration BFS output differs for " + players + " " + distribution);
+            }
+
+            final LongOpenHashSet descendingOutput = new LongOpenHashSet();
+            final LongOpenHashSet uniqueCenters = new LongOpenHashSet();
+            for (int radius = centersByRadius.length - 1; radius >= 0; radius--) {
+                final LongArrayList centers = centersByRadius[radius];
+                for (int i = 0; i < centers.size(); i++) {
+                    final long center = centers.getLong(i);
+                    if (uniqueCenters.add(center)) {
+                        expand(descendingOutput, center, radius);
+                    }
+                }
+            }
+            if (!expected.equals(descendingOutput)) {
+                throw new IllegalStateException("Descending BFS output differs for " + players + " " + distribution);
             }
         }
     }
@@ -154,6 +190,63 @@ public class NatureSpawnBfsMergeBenchmark {
             final long center = centers.nextLong();
             final int radius = radii.get(center);
             expand(workload.chunks, center, radius);
+        }
+        return workload.chunks.size();
+    }
+
+    @Benchmark
+    public int expandMaxRadiusPrimitiveIteration(Workload workload) {
+        workload.chunks.clear();
+        int singleRadius = -1;
+        boolean multipleRadii = false;
+        for (int radius = 0; radius < workload.centersByRadius.length; radius++) {
+            if (workload.centersByRadius[radius].isEmpty()) {
+                continue;
+            }
+            if (singleRadius >= 0) {
+                multipleRadii = true;
+                break;
+            }
+            singleRadius = radius;
+        }
+        if (!multipleRadii) {
+            if (singleRadius >= 0) {
+                expandUniqueRadius(workload, singleRadius);
+            }
+            return workload.chunks.size();
+        }
+
+        final Long2IntOpenHashMap radii = workload.maxRadiusByCenter;
+        radii.clear();
+        radii.defaultReturnValue(-1);
+        for (int radius = 0; radius < workload.centersByRadius.length; radius++) {
+            final LongArrayList centers = workload.centersByRadius[radius];
+            final long[] raw = centers.elements();
+            for (int i = 0, size = centers.size(); i < size; i++) {
+                final long center = raw[i];
+                final int previousRadius = radii.putIfAbsent(center, radius);
+                if (previousRadius >= 0 && radius > previousRadius) {
+                    radii.put(center, radius);
+                }
+            }
+        }
+        radii.forEach((LongIntBiConsumer) (center, radius) -> expand(workload.chunks, center, radius));
+        return workload.chunks.size();
+    }
+
+    @Benchmark
+    public int expandMaxRadiusDescending(Workload workload) {
+        workload.chunks.clear();
+        workload.seenCenters.clear();
+        for (int radius = workload.centersByRadius.length - 1; radius >= 0; radius--) {
+            final LongArrayList centers = workload.centersByRadius[radius];
+            final long[] raw = centers.elements();
+            for (int i = 0, size = centers.size(); i < size; i++) {
+                final long center = raw[i];
+                if (workload.seenCenters.add(center)) {
+                    expand(workload.chunks, center, radius);
+                }
+            }
         }
         return workload.chunks.size();
     }
