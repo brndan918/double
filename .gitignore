@@ -62,3 +62,8 @@ venv/
 
 # Local tooling
 .codegraph
+
+# Generated BFS JMH result files; summarized results are documented in docs/
+benchmarks/results/nature-spawn-center-list-jmh.json
+benchmarks/results/nature-spawn-descending-jmh.json
+benchmarks/results/nature-spawn-primitive-iteration-jmh.json

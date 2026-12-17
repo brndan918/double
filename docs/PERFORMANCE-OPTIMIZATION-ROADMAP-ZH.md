@@ -1,4 +1,4 @@
-# 效能優化盤點
+# 效能優化盤點與實驗紀錄
 
 日期：2026-12-17
 
@@ -76,7 +76,7 @@
 
 ## 後續實驗：primitive map 聚合與走訪
 
-較早的可重用 center-list 試驗也只降低配置，延遲結果混合：10 players 各分布快約 1.1–9.1%；100 players 的 unique/clustered 慢 35.8%/5.6%，same-center 快 12.1%；500 players 三種分布則慢 8.3–26.5%。因此同樣不採用，原始結果保留於 `benchmarks/results/nature-spawn-center-list-jmh.json`。
+較早的可重用 center-list 試驗也只降低配置，延遲結果混合：10 players 各分布快約 1.1–9.1%；100 players 的 unique/clustered 慢 35.8%/5.6%，same-center 快 12.1%；500 players 三種分布則慢 8.3–26.5%。因此同樣不採用。原始 JMH 輸出是一次性生成檔，已從版本控制移除；本文件保留關鍵數據。
 
 測試將 `getOrDefault`/map iterator 改為 `putIfAbsent`/primitive `forEach`，用 JMH 比較 100 與 500 players 的三種中心分布（3 forks、3 次 1 秒 warmup、5 次 1 秒測量，JDK 25.0.4，含 GC profiler）。結果為 ns/op，括號是相對原 iterator 版本的變化；B/op 是配置量：
 
@@ -89,9 +89,9 @@
 | 100 | clustered | 32,118 | 26,901 (-16.2%) | 10.9 |
 | 500 | clustered | 331,375 | 304,364 (-8.2%) | 18.1 |
 
-結果依負載而異，且測量誤差不小；高玩家數 unique 與兩組 same-center 都變慢。雖然多數場景的測得配置量較低，整體沒有一致延遲收益，因此**不保留 production 改動**。原始數據保存在 `benchmarks/results/nature-spawn-primitive-iteration-jmh.json`，實驗基準保留供重跑；這些合成數據不構成伺服器效能改善證據。
+結果依負載而異，且測量誤差不小；高玩家數 unique 與兩組 same-center 都變慢。雖然多數場景的測得配置量較低，整體沒有一致延遲收益，因此**不保留 production 改動**。實驗基準保留供重跑；原始 JMH 輸出已移除，這些合成數據也不構成伺服器效能改善證據。
 
-另測試由大 radius 往小 radius 掃描，並以 `LongOpenHashSet` 去重、首次遇到中心時立即擴展。雖然 B/op 降至 0.0–4.4，unique 100/500 分別慢 38.1%/10.1%，same-center 100/500 慢 10.6%/59.0%；clustered 100 幾乎相同、500 快 2.2%，但誤差範圍很大。這個方向也不保留為 production 改動；原始數據在 `benchmarks/results/nature-spawn-descending-jmh.json`。
+另測試由大 radius 往小 radius 掃描，並以 `LongOpenHashSet` 去重、首次遇到中心時立即擴展。雖然 B/op 降至 0.0–4.4，unique 100/500 分別慢 38.1%/10.1%，same-center 100/500 慢 10.6%/59.0%；clustered 100 幾乎相同、500 快 2.2%，但誤差範圍很大。這個方向也不保留為 production 改動；原始 JMH 輸出已移除。
 
 ## Bug 確認狀態
 
