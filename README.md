@@ -69,6 +69,7 @@ On Windows, use `.\gradlew.bat` in place of `./gradlew`. The runnable server JAR
 - [Upstream update and validation process](docs/DOUBLE-UPSTREAM-UPDATE-ZH.md)
 - [Patch source and license tracking](patches/tracking/SOURCE_TRACKING.md)
 - [Isolated benchmark results](benchmarks/RESULTS-2026-11-13.md)
+- [Performance optimization inventory and BFS experiments (Traditional Chinese)](docs/PERFORMANCE-OPTIMIZATION-ROADMAP-ZH.md)
 - [Contributing](CONTRIBUTING.md)
 
 The operations guide includes historical validation details for earlier snapshots; use the results above for this source snapshot.
