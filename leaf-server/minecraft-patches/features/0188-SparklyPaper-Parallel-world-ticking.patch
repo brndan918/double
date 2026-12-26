@@ -740,13 +740,18 @@ index b9748a392c9f76e61a1b673085b4dd74c007c70d..6774051521794990278d5ef5cf6b3dab
          if (this.waypoints.contains(waypoint)) {
              Map<ServerPlayer, WaypointTransmitter.Connection> playerConnection = Tables.transpose(this.connections).row(waypoint);
              SetView<ServerPlayer> potentialPlayers = Sets.difference(this.players, playerConnection.keySet());
-@@ -56,12 +61,14 @@ public class ServerWaypointManager implements WaypointManager<WaypointTransmitte
+@@ -56,12 +61,17 @@ public class ServerWaypointManager implements WaypointManager<WaypointTransmitte
  
      @Override
      public void untrackWaypoint(final WaypointTransmitter waypoint) {
 +        if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.level, "Cannot untrack waypoints off-main"); // Leaf - SparklyPaper - parallel world ticking
-         this.connections.column(waypoint).forEach((player, connection) -> connection.disconnect());
-         Tables.transpose(this.connections).row(waypoint).clear();
+-         this.connections.column(waypoint).forEach((player, connection) -> connection.disconnect());
+-         Tables.transpose(this.connections).row(waypoint).clear();
++        // Leaf start - skip connection cleanup when locator bar is off and no connections remain (O(1) isEmpty check)
++        boolean needsConnectionCleanup = this.locatorBarEnabled || !this.connections.isEmpty();
++        if (needsConnectionCleanup) this.connections.column(waypoint).forEach((player, connection) -> connection.disconnect());
++        if (needsConnectionCleanup) Tables.transpose(this.connections).row(waypoint).clear();
++        // Leaf end
          this.waypoints.remove(waypoint);
      }
  
